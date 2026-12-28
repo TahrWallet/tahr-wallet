@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tahr Wallet Demo</title>
+<meta name="description" content="Tahr Wallet, DEMO stand: a wallet with built-in AI agents on rails. Sample data, nothing is sent.">
+<link rel="stylesheet" href="../extension/static/fonts.css">
+<link rel="stylesheet" href="wallet.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #e2d8c4; color: #0e0f10; font-family: "JetBrains Mono", ui-monospace, monospace; display: grid; place-items: center; overflow-x: hidden; }
+  .stand { display: grid; justify-items: center; gap: 14px; padding: 24px 16px; }
+  .stand-host { width: 380px; height: 640px; }
+  .stand-cap { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  @media (max-width: 440px), (max-height: 700px) and (max-width: 900px) {
+    body { display: block; }
+    .stand { padding: 0; gap: 0; }
+    .stand-host { width: 100vw; height: 100vh; height: 100dvh; }
+    .stand-host .tw-win { border-radius: 0; border-width: 0; }
+    .stand-cap { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="stand">
+  <div id="wallet" class="stand-host"></div>
+  <p class="stand-cap">Tahr Wallet &middot; DEMO stand &middot; sample data &middot; nothing is sent</p>
+</div>
+<script src="mock-api.js"></script>
+<script src="wallet.js"></script>
+<script>TahrWallet.mount(document.getElementById('wallet'), { api: window.TahrWalletAPI });</script>
+</body>
+</html>

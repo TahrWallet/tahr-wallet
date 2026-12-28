@@ -1,0 +1,15 @@
+node_modules/
+extension/dist/
+extension/release/
+extension/store/
+extension/demo/*.html
+shots*/
+.env
+.env.*
+!.env.example
+*wallet.json
+*.pem
+*.key
+*.log
+.DS_Store
+Thumbs.db

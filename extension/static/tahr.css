@@ -1,0 +1,18 @@
+/* Side panel composition: the wallet at full height and the entry screens set like a type specimen. Palette and fonts: wallet.css. */
+html, body { background: #f6f0e3; }
+.tm-app .tw-win { background: #f6f0e3; }
+.tm-app .tm-onb { align-content: start; justify-items: start; text-align: left; gap: 12px; padding: 0 20px 24px; min-height: 100%; }
+.tm-top { display: flex; justify-content: space-between; width: calc(100% + 40px); margin: 0 -20px 12px; padding: 12px 20px; font: 400 10px/1.2 var(--tw-px); text-transform: uppercase; }
+.tm-app .tm-onb h1 { font: 400 30px/40px var(--tw-px); text-transform: none; }
+.tm-app .tm-onb .tw-logo { width: 40px; height: 42px; }
+.tm-sub, .tm-small { max-width: none; font-size: 12.5px; }
+/* welcome and unlock */
+.tm-app .tm-shore { }
+.tm-app .tm-shore .tw-logo { width: 80px; height: 84px; }
+.tm-app .tm-shore { grid-template-columns: 80px minmax(0, 1fr); column-gap: 16px; }
+.tm-app .tm-shore > * { grid-column: 1 / -1; }
+.tm-app .tm-shore > .tw-logo { grid-column: 1; grid-row: 2; } .tm-app .tm-shore > h1 { grid-column: 2; grid-row: 2; align-self: end; line-height: 34px; }
+.tm-spec { position: relative; width: 100%; margin: 0 0 4px; padding: 20px 0 24px; font: 400 30px/44px var(--tw-px); color: #120502; }
+.tm-spec > div { position: relative; display: flex; justify-content: space-between; gap: 18px; white-space: nowrap; }
+.tm-ore { position: absolute; left: 50%; top: 50%; width: 340px; height: 210px; margin: -108px 0 0 -160px; background: url("assets/rock.webp") center/contain no-repeat; }
+@media (max-width: 339px) { .tm-spec { font-size: 20px; line-height: 32px; } }
