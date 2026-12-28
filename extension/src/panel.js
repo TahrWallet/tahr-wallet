@@ -88,7 +88,39 @@ async function connectSite(input) {
   if (!granted) return { ok: false, code: 'NO_PERMISSION', message: 'You did not give Tahr Wallet access to ' + o + '. Nothing changed.' };
   return call('connectSite', o);
 }
+// ---------- the site in the open tab: the bar above the navigation ----------
+// The address of a tab is visible to the wallet only with Chrome's "tabs" permission (optional, asked from the bar) or on a site already allowed.
+// Only the origin of the tab in front is used; nothing is stored or sent. Icons come from Chrome's own favicon cache ("favicon", same question).
+const CAN_BAR = CAN_SITES && MODE !== 'tab' && !!chrome.tabs.onActivated;
+const TAB_PERMS = { permissions: ['tabs', 'favicon'] };
+let favOk = false;
+async function siteTab() {
+  try {
+    const [t] = await chrome.tabs.query({ active: true, currentWindow: true }), all = await chrome.permissions.contains(TAB_PERMS); favOk = all;
+    if (t && t.url) { const origin = siteOriginOf(t.url); return origin && /^https?:/i.test(t.url) ? { origin, tabId: t.id } : null; }
+    return all ? null : { ask: true };
+  } catch (e) { return null; }
+}
+function siteIcon(origin) { return favOk ? chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(origin + '/') + '&size=32') : null; }
+function onSiteTab(fn) {
+  const act = () => fn(), upd = (id, ch, t) => { if (t && t.active && (ch.url || ch.status === 'complete')) fn(); };
+  chrome.tabs.onActivated.addListener(act); chrome.tabs.onUpdated.addListener(upd); chrome.permissions.onAdded.addListener(act); chrome.permissions.onRemoved.addListener(act);
+  return () => { chrome.tabs.onActivated.removeListener(act); chrome.tabs.onUpdated.removeListener(upd); chrome.permissions.onAdded.removeListener(act); chrome.permissions.onRemoved.removeListener(act); };
+}
+async function askTabs() { try { return { ok: await chrome.permissions.request(TAB_PERMS), code: 'NO_PERMISSION', message: 'Chrome did not give the permission. Nothing changed.' }; } catch (e) { return { ok: false, code: 'NO_PERMISSION', message: 'Chrome did not ask. Nothing changed.' }; } }
+async function connectDapp(origin, opt) {
+  const o = siteOriginOf(origin); if (!o) return { ok: false, code: 'BAD_ORIGIN', message: 'Only https sites can connect.' };
+  let granted = false; try { granted = await chrome.permissions.request({ origins: [o + '/*'] }); } catch (e) { /* no gesture */ }
+  if (!granted) return { ok: false, code: 'NO_PERMISSION', message: 'You did not give Tahr Wallet access to ' + o + '. Nothing changed.' };
+  return call('connectDapp', o, opt);
+}
+const demoSite = __DEMO__ ? globalThis.TM_DEMO_SITE : undefined;
 const ui = {
+  siteTab: demoSite ? async () => ({ origin: demoSite.origin }) : CAN_BAR ? siteTab : undefined,
+  siteIcon: demoSite ? () => demoSite.icon : siteIcon,
+  onSiteTab: demoSite ? () => () => {} : onSiteTab, askTabs,
+  connectDapp: demoSite ? (o, opt) => call('connectDapp', o, opt) : connectDapp,
+  reloadTab: demoSite ? undefined : id => { try { chrome.tabs.reload(id); } catch (e) { /* closed */ } },
   mode: MODE,
   activeOrigin: CAN_SITES ? activeOrigin : undefined,
   connectSite: CAN_SITES ? connectSite : undefined,

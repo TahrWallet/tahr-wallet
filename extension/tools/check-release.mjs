@@ -59,6 +59,7 @@ try {
   ok('background: module service worker bg.js', man.background && man.background.service_worker === 'bg.js' && man.background.type === 'module');
   const PERMS = ['storage', 'sidePanel', 'alarms', 'notifications', 'scripting', 'activeTab'];
   ok('permissions exactly: ' + PERMS.join(', '), [...man.permissions].sort().join() === [...PERMS].sort().join(), man.permissions);
+  ok('optional permissions exactly: tabs, favicon (asked from the site bar, not at install)', [...(man.optional_permissions || [])].sort().join() === 'favicon,tabs', man.optional_permissions);
   ok('no static content_scripts, no web_accessible_resources, no externally_connectable', !man.content_scripts && !man.web_accessible_resources && !man.externally_connectable);
   const pngSize = f => { const b = fs.readFileSync(f); return b.toString('ascii', 1, 4) === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : [0, 0]; };
   for (const s of ['16', '32', '48', '128']) { const f = man.icons && man.icons[s] && path.join(D, man.icons[s]); ok('icon ' + s + '×' + s, !!f && fs.existsSync(f) && pngSize(f).join() === s + ',' + s, f && fs.existsSync(f) ? pngSize(f) : 'missing'); }

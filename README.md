@@ -70,13 +70,21 @@ Nodes, tokens and fees: [docs/NETWORKS.md](docs/NETWORKS.md).
 3. Switch on **Developer mode**.
 4. Press **Load unpacked** and choose the folder with `manifest.json` in it.
 
-Version 0.4.1 opens in Chrome, Edge and Brave 159. It needs Chromium 116 or newer. Firefox and Safari are not supported.
+Version 0.5.0 opens in Chrome, Edge and Brave 159. It needs Chromium 116 or newer. Firefox and Safari are not supported.
 
 > [!IMPORTANT]
 > Write down the recovery phrase before you add funds. The browser ties the wallet to the folder: if you move or delete it, the wallet opens empty and only the phrase brings it back. To update, replace the files in the same folder and press the reload button on the extensions page.
 
 > [!NOTE]
 > A mainnet transaction cannot be undone, and there has been no external audit. Start small.
+
+## Use it on web3 sites
+
+1. Press **Turn on** in the row above the menu. Chrome asks once.
+2. Open a site. The row shows its icon and domain. Press **Connect** and allow the site.
+3. On the site, press its own Connect button and choose **Tahr Wallet**.
+
+Every signature and transaction then opens in the wallet, in plain words, and waits for you. Methods and limits: [docs/WEB3-SITES.md](docs/WEB3-SITES.md).
 
 ## Connect your agent
 
@@ -122,7 +130,7 @@ The development build has a button that skips the recovery phrase; the release d
 | [`extension/src`](extension/src) | service worker, side panel, the `window.tahr` bridge |
 | [`wallet`](wallet) | the interface |
 | [`server/chat-proxy`](server/chat-proxy) | optional assistant server |
-| [`docs`](docs) | [limits](docs/RAILS.md), [plans and orders](docs/TRADING.md), [networks](docs/NETWORKS.md), [security model](docs/SECURITY-MODEL.md) |
+| [`docs`](docs) | [limits](docs/RAILS.md), [plans and orders](docs/TRADING.md), [networks](docs/NETWORKS.md), [web3 sites](docs/WEB3-SITES.md), [security model](docs/SECURITY-MODEL.md) |
 
 ## License
 

@@ -112,7 +112,7 @@ const own = s => s && s.id === chrome.runtime.id && typeof s.url === 'string' &&
 const ports = new Set();
 const TRADE_KICK = new Set(['approvePlan', 'resumePlan', 'approveOrder', 'resumeOrder']);
 const toPanels = (ev, d) => ports.forEach(p => { try { p.postMessage({ ev, d }); } catch (e) { /* panel closed */ } });
-['state', 'activity', 'agent', 'approval', 'connect', 'rpc', 'sites', 'txstep', 'plan', 'order', 'session', 'balances'].forEach(ev => E.on(ev, d => toPanels(ev, d)));
+['state', 'activity', 'agent', 'approval', 'connect', 'rpc', 'sites', 'txstep', 'plan', 'order', 'session', 'balances', 'dapp', 'dappreq'].forEach(ev => E.on(ev, d => toPanels(ev, d)));
 
 // ---------- badge: how many requests wait for the owner (site connections + approvals above the threshold); red, 9+ ----------
 // Trading session ("Run without me") with no pending requests: "▶" on teal and the tooltip "Agents trading until 18:40". Pending requests win: red number.
@@ -135,11 +135,11 @@ async function badgeOnce() {
     await chrome.action.setTitle({ title: ts.active ? 'Tahr Wallet · agents trading until ' + hhmm(ts.until) : 'Tahr Wallet' });
   } catch (e) { /* */ }
 }
-['approval', 'connect', 'agent', 'plan', 'order', 'session', 'state'].forEach(ev => E.on(ev, () => badge()));
+['approval', 'connect', 'agent', 'plan', 'order', 'session', 'state', 'dappreq'].forEach(ev => E.on(ev, () => badge()));
 
 // ---------- lighthouse notifications: panel closed and an agent waits for a decision ----------
 // Buttons go to the same E.approve / E.cancel (rails and lines are rechecked under guard); the notification body opens the panel on the inbox.
-const NOTE = { ap: 'tm-ap-', cn: 'tm-cn-', msg: 'tm-msg-', pl: 'tm-pl-', od: 'tm-od-', dd: 'tm-dd-', ss: 'tm-ss-' };
+const NOTE = { ap: 'tm-ap-', cn: 'tm-cn-', msg: 'tm-msg-', pl: 'tm-pl-', od: 'tm-od-', dd: 'tm-dd-', ss: 'tm-ss-', dq: 'tm-dq-' };
 const short = a => { a = String(a || ''); return a.length > 14 ? a.slice(0, 6) + '…' + a.slice(-4) : a; };
 const CHAIN_NAME = { 'base-sepolia': 'Base Sepolia', sepolia: 'Sepolia' };
 const r2 = x => Math.round(Number(x) * 100) / 100;
@@ -173,6 +173,12 @@ async function noteTrade(kind, id) {
 E.on('plan', d => { if (!d) return; if (d.status === 'pending' && d.kind === 'plan') { if (!ports.size) noteTrade('plan', d.id); } else clearNote(NOTE.pl + d.id); });
 E.on('order', d => { if (!d) return; if (d.status === 'pending' && d.kind === 'order') { if (!ports.size) noteTrade('order', d.id); } else clearNote(NOTE.od + d.id); });
 E.on('agent', d => { if (d && d.event === 'drawdown') note(NOTE.dd + d.id, { title: 'Drawdown stop', message: 'An agent paused itself: the coins it trades fell ' + d.dropPct + ' % in 24 h.', contextMessage: 'Plans and orders wait until you turn the agent on in its card.' }); });
+// a web3 site waits for a signature: only an "open the wallet" notification, no buttons; what is signed is read in the panel
+E.on('dappreq', async d => {
+  if (!d) return; if (d.status !== 'pending') { clearNote(NOTE.dq + d.id); return; }
+  if (ports.size) return; const x = await E.peekRequest('dapp', d.id); if (!x) return;
+  note(NOTE.dq + d.id, { title: new URL(x.origin).host + (x.type === 'tx' ? ' asks to confirm a transaction' : ' asks for a signature'), message: x.account + ' on ' + x.chainName, contextMessage: 'Open Tahr Wallet to read and decide · no answer = nothing is signed', requireInteraction: true });
+});
 // trading session: every executed step and every new refusal of a covered plan / order, start and end, is a system notification.
 // While the panel and the wallet are open, panel toasts are enough; wallet locked or no panel = notification.
 const SS_END = { until: 'Time is up.', owner: 'You ended it.', stop_all: 'Stop all agents ended it.', done: 'No covered plan or order is running any more.', drawdown: 'A drawdown stop paused the agent.', refusals: 'A plan paused itself after 3 refusals in a row.', replaced: 'A new session replaced it.' };
@@ -219,7 +225,7 @@ async function onNoteButton(nid, i) {
   badge();
   return r;
 }
-async function onNoteClick(nid) { await clearNote(nid); await openPanel(nid.startsWith(NOTE.cn) || nid.startsWith(NOTE.ss) ? 'home' : nid.startsWith(NOTE.dd) ? 'agents' : 'inbox'); }
+async function onNoteClick(nid) { await clearNote(nid); await openPanel(nid.startsWith(NOTE.cn) || nid.startsWith(NOTE.dq) || nid.startsWith(NOTE.ss) ? 'home' : nid.startsWith(NOTE.dd) ? 'agents' : 'inbox'); }
 try {
   chrome.notifications.onButtonClicked.addListener((nid, i) => { onNoteButton(nid, i); });
   chrome.notifications.onClicked.addListener(nid => { onNoteClick(nid); });
@@ -230,34 +236,37 @@ self.tmNotes = { button: onNoteButton, click: onNoteClick };
 self.tmTrade = { tick: () => E._tradeTick() };
 
 // ---------- window.tahr bridge: only on sites the owner allowed ("Connect this site") ----------
-const SCRIPT_IDS = ['tm-inpage', 'tm-content'];
+const SCRIPT_IDS = ['tm-inpage', 'tm-content'], DAPP_IDS = ['tm-provider', 'tm-dapp'];
 const REQUIRED_HP = new Set((chrome.runtime.getManifest().host_permissions || []));
 let syncing = Promise.resolve();
 function syncSites() { syncing = syncing.then(doSync, doSync); return syncing; }
+// two separate script pairs: window.tahr for agent sites, window.ethereum for web3 sites. A site gets only what the owner gave it.
+async function syncPair(ids, files, matches) {
+  const have = await chrome.scripting.getRegisteredContentScripts({ ids });
+  if (!matches.length) { if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have.map(x => x.id) }); return; }
+  const defs = [{ id: ids[0], js: [files[0]], matches, runAt: 'document_start', world: 'MAIN', allFrames: false, persistAcrossSessions: true },
+    { id: ids[1], js: [files[1]], matches, runAt: 'document_start', allFrames: false, persistAcrossSessions: true }];
+  if (have.length === ids.length) await chrome.scripting.updateContentScripts(defs);
+  else { if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have.map(x => x.id) }); await chrome.scripting.registerContentScripts(defs); }
+}
 async function doSync() {
   try {
-    const sites = (await E.listSites()).map(s => s.origin), matches = sites.map(o => o + '/*');
-    const have = await chrome.scripting.getRegisteredContentScripts({ ids: SCRIPT_IDS });
-    if (!matches.length) { if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have.map(x => x.id) }); }
-    else {
-      const defs = [{ id: 'tm-inpage', js: ['inpage.js'], matches, runAt: 'document_start', world: 'MAIN', allFrames: false, persistAcrossSessions: true },
-        { id: 'tm-content', js: ['content.js'], matches, runAt: 'document_start', allFrames: false, persistAcrossSessions: true }];
-      if (have.length === SCRIPT_IDS.length) await chrome.scripting.updateContentScripts(defs);
-      else { if (have.length) await chrome.scripting.unregisterContentScripts({ ids: have.map(x => x.id) }); await chrome.scripting.registerContentScripts(defs); }
-    }
-    // Chrome permissions for sites no longer in the list are revoked (required ones from the manifest, RPC and dev localhost, are kept)
-    const granted = ((await chrome.permissions.getAll()).origins || []).filter(p => !REQUIRED_HP.has(p) && !matches.includes(p));
+    const of = l => l.map(s => s.origin + '/*'), agents = of(await E.listSites()), dapps = of(await E.listDapps()), all = new Set([...agents, ...dapps]);
+    await syncPair(SCRIPT_IDS, ['inpage.js', 'content.js'], agents);
+    await syncPair(DAPP_IDS, ['provider.js', 'dapp-content.js'], dapps);
+    // Chrome permissions for sites no longer in the lists are revoked (required ones from the manifest, dev localhost, are kept)
+    const granted = ((await chrome.permissions.getAll()).origins || []).filter(p => !REQUIRED_HP.has(p) && !all.has(p));
     if (granted.length) await chrome.permissions.remove({ origins: granted }).catch(() => {});
-  } catch (e) { /* scripting unavailable: sites will see window.tahr after a restart */ }
+  } catch (e) { /* scripting unavailable: sites will see the wallet after a restart */ }
 }
 E.on('sites', () => syncSites());
 // panel: "Connect this site". The panel already requested the Chrome permission (owner gesture); here we check it, register the bridge
 // and inject it into open tabs of this site right away (otherwise window.tahr appears only after a page reload).
-async function connectSite(origin) {
+async function grantSite(origin, allow, files) {
   let o; try { o = new URL(String(origin)).origin; } catch (e) { return { ok: false, code: 'BAD_ORIGIN', message: 'That is not a site address.' }; }
   let has = false; try { has = await chrome.permissions.contains({ origins: [o + '/*'] }); } catch (e) { /* */ }
   if (!has) return { ok: false, code: 'NO_PERMISSION', message: 'Chrome did not give Tahr Wallet access to ' + o + '. Nothing changed.' };
-  const r = await E.allowSite(o); if (!r.ok) return r;
+  const r = await allow(o); if (!r.ok) return r;
   await syncSites();
   let injected = 0;
   try {
@@ -265,15 +274,37 @@ async function connectSite(origin) {
     for (const t of tabs) {
       try {
         // bridge first (content.js listens), then the provider: a page that calls window.tahr right on tahr#initialized does not lose the request
-        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'], injectImmediately: true });
-        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['inpage.js'], world: 'MAIN', injectImmediately: true });
+        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: [files[0]], injectImmediately: true });
+        await chrome.scripting.executeScript({ target: { tabId: t.id }, files: [files[1]], world: 'MAIN', injectImmediately: true });
         injected++;
       } catch (e) { /* tab still loading or closed */ }
     }
   } catch (e) { /* */ }
   return { ok: true, origin: r.origin, injected };
 }
-const BG = { connectSite: a => connectSite(a[0]) };
+const connectSite = o => grantSite(o, x => E.allowSite(x), ['content.js', 'inpage.js']);
+const connectDapp = (o, opt) => grantSite(o, x => E.allowDapp(x, opt && typeof opt === 'object' ? { walletId: opt.walletId, chain: opt.chain } : {}), ['dapp-content.js', 'provider.js']);
+const BG = { connectSite: a => connectSite(a[0]), connectDapp: a => connectDapp(a[0], a[1]) };
+
+// ---------- web3 sites: window.ethereum (provider.js) -> dapp-content.js -> here ----------
+// account / network changes go to the open tabs of that site; on disconnect the message goes out first, then the access is removed
+E.on('dapp', d => { syncing = syncing.then(async () => {
+  try { for (const t of await chrome.tabs.query({ url: d.origin + '/*' })) chrome.tabs.sendMessage(t.id, { tahrDapp: { accounts: d.accounts, chainId: d.chainId } }, { frameId: 0 }).catch(() => {}); } catch (e) { /* no open tab */ }
+  if (!d.accounts.length) await doSync();
+}, doSync); });
+// Chrome stops an idle worker after 30 s; while a page waits for the owner's answer it is kept awake (the engine drops a request after 10 min)
+let awake = null;
+E.on('dappreq', async () => { const n = (await E.listDappRequests()).length; if (n && !awake) awake = setInterval(async () => { try { await chrome.runtime.getPlatformInfo(); } catch (e) { /* */ } if (!(await E.listDappRequests()).length) { clearInterval(awake); awake = null; } }, 20000); });
+let tagSeq = 0;
+function onDappPage(port) {
+  const origin = siteOrigin(port.sender), tag = 'p' + (++tagSeq); if (!origin) { port.disconnect(); return; }
+  port.onDisconnect.addListener(() => E.dappGone(tag));
+  port.onMessage.addListener(async m => {
+    if (!m || typeof m.id !== 'number' || typeof m.method !== 'string') return; let r;
+    try { r = await E.dappRequest(origin, m.method, m.params, tag); } catch (e) { r = { error: { code: -32603, message: 'Something went wrong. Try again.' } }; }
+    try { port.postMessage({ id: m.id, r }); } catch (e) { /* tab closed */ }
+  });
+}
 
 // ---------- agent pages: window.tahr -> content.js -> here ----------
 // origin comes from Chrome (sender.origin / sender.url), not from the page's message.
@@ -297,6 +328,7 @@ function onPage(port) {
 
 chrome.runtime.onConnect.addListener(port => {
   if (port.name === 'tm-page') { onPage(port); return; }
+  if (port.name === 'tm-dapp') { onDappPage(port); return; }
   if (port.name !== 'tm-panel' || !own(port.sender)) { port.disconnect(); return; }
   ports.add(port);
   port.onDisconnect.addListener(() => ports.delete(port));

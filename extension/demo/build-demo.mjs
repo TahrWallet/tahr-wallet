@@ -14,7 +14,7 @@ const dataUri = p => 'data:' + ({ '.png': 'image/png', '.webp': 'image/webp', '.
 
 // ---------- bundle ----------
 const r = await build({ entryPoints: [path.join(HERE, 'entry.js')], bundle: true, write: false, format: 'iife', platform: 'browser', target: 'chrome116',
-  minify: true, legalComments: 'none', logLevel: 'warning', absWorkingDir: EXT, define: { __DEV__: 'true', __DEMO__: 'true' } });
+  minify: true, legalComments: 'none', logLevel: 'warning', absWorkingDir: EXT, define: { __DEV__: 'true', __DEMO__: 'true', __DEMO_ICON__: JSON.stringify('data:image/png;base64,' + fs.readFileSync(path.join(EXT, 'static/icons/32.png')).toString('base64')) } });
 let js = r.outputFiles[0].text;
 
 // ---------- logos: all networks + selected tokens ----------

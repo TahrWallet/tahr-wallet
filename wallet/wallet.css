@@ -1753,3 +1753,32 @@ button.tw-li:hover { background: var(--tw-raise); }
 .tw-root .tw-chip.tw-boxnet { display: flex; width: calc(100% + 28px); min-height: 44px; margin: 0 -14px 8px; padding: 0 14px; justify-content: flex-start; gap: 8px; border: 0; border-bottom: 1px solid var(--tw-line); background: none; text-align: left; }
 .tw-root .tw-chip.tw-boxnet:hover { background: var(--tw-raise-2); }
 .tw-boxnet > span:last-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+
+/* ---------- the site in the open tab: one flat row above the navigation ---------- */
+.tw-site { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 0 0 12px; border-top: 1px solid var(--tw-white); background: var(--tw-raise); min-width: 0; }
+.tw-site-ic { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
+.tw-site-ic img { width: 18px; height: 18px; display: block; }
+.tw-site-txt { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.tw-site-txt b, .tw-site-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-site-txt b { font-size: 12.5px; font-weight: 600; }
+.tw-site-txt small { font-size: 10.5px; color: var(--tw-text-2); }
+.tw-site[data-state="on"] .tw-site-txt small { color: var(--tw-live); }
+.tw-root .tw-site-b { flex: none; align-self: stretch; padding: 0 14px; border: 0; border-left: 1px solid var(--tw-white); border-radius: 0; background: none; color: var(--tw-text); font: 400 10px/1 var(--tw-px); text-transform: uppercase; }
+.tw-root .tw-site-b:hover { background: var(--tw-deep); }
+.tw-root .tw-site-b.is-main { background: var(--tw-live); color: #fff; }
+.tw-root .tw-site-b.is-main:hover { background: var(--tw-white); }
+.tw-root .tw-site-b:focus-visible, .tw-root .tw-site-x:focus-visible { outline-offset: -4px; }
+.tw-root .tw-site-x { width: 36px; height: 100%; border: 0; border-left: 1px solid var(--tw-white); background: none; }
+.tw-win.has-site .tw-txbar { bottom: calc(103px + env(safe-area-inset-bottom, 0px)); }
+.tw-win.has-site:not(.is-locked) .tw-toast { bottom: 136px; }
+.tw-win.has-site.has-txbar:not(.is-locked) .tw-toast { bottom: 168px; }
+.tw-dq-site { display: flex; align-items: center; gap: 10px; padding: 10px 0 12px; border-bottom: 1px solid var(--tw-line); margin-bottom: 12px; }
+.tw-dq-site b { font-size: 14px; overflow-wrap: anywhere; min-width: 0; }
+.tw-dq-h { margin: 0 0 10px; font: 400 20px/1.2 var(--tw-px); overflow-wrap: anywhere; }
+.tw-dq-can { margin: 14px 0; padding: 0 0 0 18px; font-size: 12.5px; color: var(--tw-text-2); display: grid; gap: 4px; }
+.tw-dq-text { margin: 10px 0; padding: 10px; max-height: 210px; overflow: auto; border: 1px solid var(--tw-line-2); background: var(--tw-raise); font: 400 11.5px/1.5 var(--tw-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-dq-site ~ div .tw-err { margin: 10px 0 14px; }
+.tw-dq-data summary { cursor: pointer; font-size: 12px; margin: 10px 0 0; }
+.tw-dq-warn { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--tw-white); font-size: 12.5px; }
+.tw-dq-warn p { margin: 0; } .tw-dq-warn p + p { margin-top: 6px; }
+.tw-dq-warn.is-bad { background: var(--tw-bad-bg); border-color: var(--tw-bad); color: var(--tw-bad); }

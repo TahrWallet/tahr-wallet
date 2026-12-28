@@ -30,6 +30,7 @@ import { PATHS as NX_PATHS } from './nonevm/derive.js';
 import { toUnits, fromUnits } from './nonevm/bytes.js';
 import { parseRequired, payable, authorizationFor, paymentHeader, hostOf, cleanApis } from './x402.js';
 import { BRIDGE, BRIDGE_TTL, quoteUrl, statusUrl, checkQuote, readStatus } from './bridge.js';
+import { DAPP_MAX, DAPP_PENDING_MAX, DAPP_REQ_TTL, DAPP_REVIEW_TTL, DAPP_READS, dErr, cleanTx, readCall, isUnlimited, cleanMessage, readMessage, cleanTyped, readTyped } from './dapp.js';
 import { snapOf, cleanSnap, diffSnap, mergeSnap, ownTouch, OWN_WINDOW_MS, SNAP_ACCOUNTS_MAX } from './incoming.js';
 import { TRADE_DEFAULTS, TRADE_FIELDS, TRADE_TEMPLATES, cleanTradeFields, pairAllowed, refuseWithoutRef, deviationPct, drawdownOf, cleanPlan, cleanOrder, planText, orderText, orderHit, nextAfter, everyText,
   ORDER_RETRY, APPROVE_TTL, FAILS_TO_PAUSE, HISTORY_MAX, fifoPnl, r2 as tr2 } from './trading.js';
@@ -53,7 +54,7 @@ const NO_DEX_MSG = 'Quote unavailable · no swaps on this network yet.';
 const APPROVE_GAS = 60000n, SWAP_GAS = 220000n;                            // typical gas: router approval and swap (estimate before simulation)          // SwapRouter02: keep the output at the router (for unwrapWETH9)
 
 const K = { vault: 'tm.vault', accounts: 'tm.accounts', active: 'tm.active', agents: 'tm.agents', approvals: 'tm.approvals', receipts: 'tm.receipts', activity: 'tm.activity', autolock: 'tm.autolock', connects: 'tm.connects',
-  favorites: 'tm.favorites', lastSwap: 'tm.lastSwap', recent: 'tm.swapRecent', contacts: 'tm.contacts', backup: 'tm.backup', sites: 'tm.sites', fails: 'tm.pwFails', prices: 'tm.priceHist', llama: 'tm.llamaPrices', plans: 'tm.plans', orders: 'tm.orders', leaseMark: 'tm.leaseMark', snaps: 'tm.balSnaps', inflight: 'tm.inflight', keyring: 'tm.keyring' };
+  favorites: 'tm.favorites', lastSwap: 'tm.lastSwap', recent: 'tm.swapRecent', contacts: 'tm.contacts', backup: 'tm.backup', sites: 'tm.sites', dapps: 'tm.dapps', fails: 'tm.pwFails', prices: 'tm.priceHist', llama: 'tm.llamaPrices', plans: 'tm.plans', orders: 'tm.orders', leaseMark: 'tm.leaseMark', snaps: 'tm.balSnaps', inflight: 'tm.inflight', keyring: 'tm.keyring' };
 const ALIAS = { autolock: 'autolockMin', backup: 'backedUp', prices: 'priceHist', llama: 'llamaLast' };             // storage key -> field of S
 // wrong password: after FAILS_FREE errors in a row, a 30 s pause, then twice as long each time, at most 15 min.
 // The counter (not the password) lives in storage.local, so restarting the service worker or the panel does not reset it.
@@ -408,6 +409,7 @@ export function createEngine(opts = {}) {
       contacts: (Array.isArray(o[K.contacts]) ? o[K.contacts] : []).map(cleanContact).filter(Boolean).slice(0, CONTACTS_MAX),
       backedUp: o[K.backup] !== false,                                      // no flag (older wallet version) = no reminder
       sites: (Array.isArray(o[K.sites]) ? o[K.sites] : []).map(okOrigin).filter(Boolean),
+      dapps: (Array.isArray(o[K.dapps]) ? o[K.dapps] : []).filter(d => d && okOrigin(d.origin) && typeof d.walletId === 'string' && typeof d.chain === 'string').slice(0, DAPP_MAX),
       priceHist: cleanPriceHist(o[K.prices]), llamaLast: cleanLlama(o[K.llama]),
       plans: Array.isArray(o[K.plans]) ? o[K.plans].filter(x => x && typeof x === 'object' && x.id && x.agentId) : [], orders: Array.isArray(o[K.orders]) ? o[K.orders].filter(x => x && typeof x === 'object' && x.id && x.agentId) : [],
       inflight: (Array.isArray(o[K.inflight]) ? o[K.inflight] : []).filter(r => r && typeof r === 'object' && typeof r.key === 'string' && typeof r.chain === 'string' && /^0x[0-9a-f]{64}$/i.test(String(r.hash)) && /^0x[0-9a-f]+$/i.test(String(r.raw)) && Number.isSafeInteger(r.nonce) && ADDR_RE.test(String(r.from))).slice(-50),
@@ -1071,8 +1073,8 @@ export function createEngine(opts = {}) {
     secret = { m, until: 0 }; derived.clear();
     const a0 = accountAt(0);
     S.accounts = [{ id: 'w1', name: 'Main', index: 0, address: a0.address, archived: false }];
-    S.active = 'w1'; S.keyring = null; S.agents = []; S.approvals = []; S.receipts = []; S.activity = []; S.connects = []; S.backedUp = backedUp; S.sites = []; S.plans = []; S.orders = []; S.inflight = [];
-    await save('vault', 'accounts', 'active', 'keyring', 'agents', 'approvals', 'receipts', 'activity', 'connects', 'backup', 'sites', 'plans', 'orders', 'inflight');
+    S.active = 'w1'; S.keyring = null; S.agents = []; S.approvals = []; S.receipts = []; S.activity = []; S.connects = []; S.backedUp = backedUp; S.sites = []; S.dapps = []; S.plans = []; S.orders = []; S.inflight = [];
+    await save('vault', 'accounts', 'active', 'keyring', 'agents', 'approvals', 'receipts', 'activity', 'connects', 'backup', 'sites', 'dapps', 'plans', 'orders', 'inflight');
     await ensureNx();
     emit('sites', { origins: [] });
     await touch(); emit('state', snapshot());
@@ -1099,6 +1101,7 @@ export function createEngine(opts = {}) {
   }
   // full device wipe: everything the engine knows, plus what bg.js holds (onWipe). Sends 'sites' [] -> bg.js removes the bridge.
   async function wipe() {
+    dropDappReqs(() => true, dErr(4900, 'Tahr Wallet was erased.'));
     await store.remove(Object.values(K)); Object.keys(quotes).forEach(k => delete quotes[k]);
     await endSession('wiped', true); await lockNow(); await load();
     if (onWipe) { try { await onWipe(); } catch (e) { /* everything else is erased; the error is not shown */ } }
@@ -1269,6 +1272,7 @@ export function createEngine(opts = {}) {
         derived.delete('acc:' + w.id); if (s.t === 'phrase') derived.delete('seed:' + s.pid);
         await ringSave(data);
       }
+      for (const d of S.dapps.filter(x => x.walletId === w.id)) await dropDapp(d.origin);
       if (S.active === w.id) S.active = (S.accounts.find(x => srcOf(x).t === 'main') || S.accounts[0]).id;
       await save('accounts', 'active'); await pushActivity({ kind: 'account', title: 'Account removed', detail: w.name + ' · ' + w.address.slice(0, 6) + '…' + w.address.slice(-4) });
       emit('state', snapshot()); return { ok: true };
@@ -1736,10 +1740,115 @@ export function createEngine(opts = {}) {
       if (!agentByOrigin(origin)) await dropSite(origin);
       emit('agent', { id: agentId, event: 'disconnected' }); return { ok: true };
     },
-    async pendingCount() { await ready; pruneConnects(); await tick(); return S.connects.length + S.approvals.filter(x => x.status === 'pending').length + S.plans.filter(x => x.status === 'pending').length + S.orders.filter(x => x.status === 'pending').length; },
+    async pendingCount() { await ready; pruneConnects(); pruneDappReqs(); await tick(); return dreqs.size + S.connects.length + S.approvals.filter(x => x.status === 'pending').length + S.plans.filter(x => x.status === 'pending').length + S.orders.filter(x => x.status === 'pending').length; },
     // for bg.js notifications (not for the panel and not for sites): a request without extending auto-lock
-    async peekRequest(kind, id) { await ready; const x = kind === 'connect' ? S.connects.find(c => c.id === id) : kind === 'plan' ? S.plans.find(c => c.id === id) : kind === 'order' ? S.orders.find(c => c.id === id) : S.approvals.find(c => c.id === id);
+    async peekRequest(kind, id) { await ready; if (kind === 'dapp') { const q = dreqs.get(id); return q ? dreqView(q) : null; } const x = kind === 'connect' ? S.connects.find(c => c.id === id) : kind === 'plan' ? S.plans.find(c => c.id === id) : kind === 'order' ? S.orders.find(c => c.id === id) : S.approvals.find(c => c.id === id);
       if (x && (kind === 'plan' || kind === 'order')) return JSON.parse(JSON.stringify({ ...x, text: kind === 'plan' ? planText(x) : orderText(x) })); return x ? JSON.parse(JSON.stringify({ ...x, timelockSec: kind === 'connect' ? null : Math.round((x.expiresAt - x.createdAt) / 1000) })) : null; },
+    // ---------- web3 sites ("Connect wallet", window.ethereum / EIP-6963) ----------
+    // Only a site the owner connected in the wallet has a provider at all. It sees one address and one network, reads the chain
+    // and may ASK for a signature or a transaction: each one waits for the owner in the panel. Agents and their rails are separate.
+    async listDapps() { await ready; return S.dapps.map(d => { const w = wallet(d.walletId); return { origin: d.origin, walletId: d.walletId, account: w ? w.name : '', address: w ? w.address : null, chain: d.chain, at: d.at }; }); },
+    async allowDapp(origin, o) {
+      const l = await needUnlocked(); if (l) return l;
+      const or = okOrigin(origin); if (!or) return err('BAD_ORIGIN', 'Only https sites and localhost can connect.');
+      const w = wallet((o && o.walletId) || S.active); if (!w) return err('BAD_ARG', 'Unknown account.'); if (srcOf(w).t === 'watch') return watchErr(w);
+      const had = dappOf(or), c = chainById((o && o.chain) || (had && had.chain) || 'ethereum'); if (!c || !c.enabled) return err('BAD_ARG', 'Unknown network.');
+      if (had) { dropDappReqs(q => q.origin === or, dErr(4001, 'The account was changed in the wallet.')); had.walletId = w.id; had.chain = c.id; }
+      else { if (S.dapps.length >= DAPP_MAX) return err('LIMIT', 'Up to ' + DAPP_MAX + ' sites. Disconnect one first.'); S.dapps.push({ origin: or, walletId: w.id, chain: c.id, at: now() }); }
+      await save('dapps'); if (!had) await pushActivity({ kind: 'dapp', title: 'Connected to ' + hostName(or), detail: w.name + ' · the site sees this address', usd: 0, status: 'done', walletId: w.id });
+      emitDapp(or); return { ok: true, origin: or };
+    },
+    async removeDapp(origin) { await ready; const o = okOrigin(origin); if (!o || !dappOf(o)) return err('BAD_ARG', 'Unknown site.'); await dropDapp(o); return { ok: true }; },
+    async listDappRequests() { await ready; pruneDappReqs(); return [...dreqs.values()].map(dreqView); },
+    // what exactly will be signed, with the network's own numbers. approveDapp signs only what this review showed.
+    async reviewDapp(id) {
+      const l = await needUnlocked(); if (l) return l; pruneDappReqs();
+      const q = dreqs.get(id); if (!q) return err('NOT_PENDING', 'The site no longer waits for this request.');
+      const w = wallet(q.walletId), c = chainById(q.chain), out = { ok: true, reviewId: uid('rv'), ...dreqView(q), warnings: [], errors: [] };
+      if (q.type === 'message') Object.assign(out, readMessage(q.msg, q.origin, w.address));
+      else if (q.type === 'typed') {
+        const t = readTyped(q.typed); Object.assign(out, t, { permits: [] });
+        for (const p of t.permits) { const k = p.token ? await tokenMeta(c, p.token) : null; out.permits.push({ token: p.token, symbol: k && k.symbol, amount: p.amount == null ? null : isUnlimited(p.amount) ? 'unlimited' : k && k.decimals != null ? formatUnits(p.amount, k.decimals) : String(p.amount) }); }
+      } else {
+        const r = readCall(q.tx); let t = null;
+        Object.assign(out, { kind: r.kind, to: r.to || q.tx.to, contract: q.tx.data ? q.tx.to : null, spender: r.spender || null, value: formatUnits(q.tx.value, 18), symbol: c.symbol, selector: r.selector || null, data: q.tx.data ? (q.tx.data.length > 4002 ? q.tx.data.slice(0, 4002) + '…' : q.tx.data) : null });
+        if (r.token) {
+          t = await tokenMeta(c, r.token);
+          out.token = { address: r.token, symbol: t.symbol, known: t.known };
+          if (r.amount != null) out.amount = r.kind === 'approve' && isUnlimited(r.amount) ? 'unlimited' : t.decimals != null ? formatUnits(r.amount, t.decimals) : String(r.amount);
+          if (r.kind !== 'approveAll' && t.decimals == null) out.warnings.push('The token did not name its decimals: the amount is shown in its smallest units.');
+          if (!t.known) out.warnings.push('This token is not on the list Tahr checks. Its name is what the token says about itself.');
+        }
+        if (r.kind === 'approve') { if (r.amount > 0n) out.warnings.push(isUnlimited(r.amount) ? 'Unlimited access: this contract can take all your ' + (t.symbol || 'tokens') + ' at any time, now and later, without asking.' : 'This contract can take up to this amount later, without asking again.'); out.danger = isUnlimited(r.amount); }
+        if (r.kind === 'approveAll') { out.on = r.on; if (r.on) { out.danger = true; out.warnings.push('Full access to every item of this collection you own, now and later. Fake sites ask for exactly this.'); } }
+        if (r.kind === 'call') out.warnings.push('Tahr cannot read what this contract call does. Confirm it only on a site you trust.');
+        try {
+          const x = await quoteDapp(c, w.address, q.tx); q.review = { id: out.reviewId, at: now(), q: x.q };
+          out.fee = formatUnits(x.q.feeWei, 18); if (x.error) out.errors.push(x.error);
+        } catch (e) { return err('RPC', 'The network did not answer. Nothing was signed.'); }
+      }
+      if (q.type !== 'tx') q.review = { id: out.reviewId, at: now() };
+      if (out.errors.length) q.review.bad = out.errors[0];
+      return out;
+    },
+    async approveDapp(id, reviewId) {
+      const l = await needUnlocked(); if (l) return l;
+      return guard(async () => {
+        pruneDappReqs(); const q = dreqs.get(id); if (!q) return err('NOT_PENDING', 'The site no longer waits for this request. Nothing was signed.');
+        const rv = q.review; if (!rv || rv.id !== reviewId) return err('QUOTE_EXPIRED', 'Look at the request once more. Nothing was signed.');
+        if (rv.bad) return err('BAD_ARG', rv.bad);
+        if (q.type === 'tx' && now() - rv.at > DAPP_REVIEW_TTL) return err('QUOTE_EXPIRED', 'The network fee is out of date. Look at the request once more.');
+        const w = wallet(q.walletId), c = chainById(q.chain), site = hostName(q.origin);
+        let acc; try { acc = await signerOf(w); } catch (e) { return err('BAD_VAULT', e.message); } if (!acc) return watchErr(w);
+        if (q.type !== 'tx') {
+          const sig = q.type === 'message' ? await acc.signMessage({ message: { raw: q.msg.bytes } }) : await acc.signTypedData(q.typed);
+          endDappReq(q, { result: sig }, 'approved');
+          await pushActivity({ kind: 'dapp', title: q.type === 'message' ? 'Signed a message' : 'Signed data', detail: site, usd: 0, status: 'done', walletId: w.id });
+          return { ok: true };
+        }
+        q.sending = true; let r;                                           // once signing starts the request is no longer dropped by a timer or a closed tab
+        try { r = await send(c, acc, rv.q, null, { kind: 'dapp' }); } catch (e) { q.sending = false; q.review = null; if (q.gone) endDappReq(q, dErr(4001, 'The page was closed.'), 'gone'); throw e; }
+        endDappReq(q, { result: r.hash }, 'approved');
+        const a = await pushActivity({ kind: 'dapp', title: (r.unknown ? 'Status unknown: ' : '') + 'Transaction on ' + site, detail: 'to ' + q.tx.to.slice(0, 6) + '…' + q.tx.to.slice(-4) + ' on ' + c.name, usd: 0, status: r.unknown ? 'unknown' : 'pending', hash: r.hash, chain: c.id, walletId: w.id, to: q.tx.to, toAddr: q.tx.to, fromAddr: w.address, feeSymbol: c.symbol, feeEst: fmt(rv.q.feeWei, 18) });
+        if (r.unknown) await noteInflight(r.hash, { actId: a.id });
+        watch(c, r.hash, a.id);
+        return r.unknown ? err('UNCERTAIN', UNCERTAIN_MSG, { hash: r.hash }) : { ok: true, hash: r.hash };
+      });
+    },
+    async rejectDapp(id) { await ready; const q = dreqs.get(id); if (!q || q.sending) return err('NOT_PENDING', 'This request is already closed.'); endDappReq(q, dErr(4001, 'You rejected the request in Tahr Wallet.'), 'rejected'); return { ok: true }; },
+    // --- from bg.js: a request of a page. origin comes from Chrome. tag = the page's port: when the page closes, its requests are dropped. ---
+    async dappRequest(origin, m, params, tag) {
+      await ready; const o = okOrigin(origin), d = o && dappOf(o); if (!d) return dErr(4100, 'This site is not connected to Tahr Wallet.');
+      const w = wallet(d.walletId), c = chainById(d.chain); if (!w || !c) return dErr(4100, 'This site is not connected to Tahr Wallet.');
+      const P = Array.isArray(params) ? params : [], hexId = '0x' + c.chainId.toString(16);
+      if (m === 'eth_requestAccounts' || m === 'eth_accounts') return { result: [w.address] };
+      if (m === 'eth_coinbase') return { result: w.address };
+      if (m === 'eth_chainId') return { result: hexId };
+      if (m === 'net_version') return { result: String(c.chainId) };
+      if (m === 'web3_clientVersion') return { result: 'TahrWallet' };
+      if (m === 'wallet_getPermissions' || m === 'wallet_requestPermissions') return { result: [{ parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [w.address] }] }] };
+      if (m === 'wallet_revokePermissions') { await dropDapp(o); return { result: null }; }
+      if (m === 'wallet_switchEthereumChain' || m === 'wallet_addEthereumChain') {
+        const id = String((P[0] && P[0].chainId) || ''); if (!/^0x[0-9a-f]{1,12}$/i.test(id)) return dErr(-32602, 'chainId must be a hex string.');
+        const n = LIVE_CHAINS.find(x => !x.nonEvm && x.chainId === Number(id)); if (!n) return dErr(4902, 'Tahr Wallet does not have this network.');
+        if (n.id !== d.chain) { if (!rate('chain:' + o)) return dErr(-32005, 'Too many requests. Wait a minute.'); d.chain = n.id; await save('dapps'); emitDapp(o); }
+        return { result: null };
+      }
+      if (DAPP_READS.has(m)) {
+        if (!dappRate(o)) return dErr(-32005, 'Too many requests. Wait a minute.');
+        try { return { result: await rpcFor(c).request({ method: m, params: P }) }; }
+        catch (e) { let code = -32603, data; for (let x = e, n = 0; x && n < 8; x = x.cause, n++) { if (typeof x.code === 'number' && code === -32603) code = x.code; const v = x.data && typeof x.data === 'object' ? x.data.data : x.data; if (data === undefined && typeof v === 'string' && /^0x/.test(v)) data = v; } return dErr(code, cleanText((e && (e.details || e.shortMessage)) || 'The network did not answer.', 200), data); }
+      }
+      let q;
+      if (m === 'personal_sign') { const r = cleanMessage(P, w.address); if (r.error) return r; q = { type: 'message', msg: r }; }
+      else if (m === 'eth_signTypedData_v4' || m === 'eth_signTypedData_v3') { const r = cleanTyped(P, w.address, c.chainId); if (r.error) return r; q = { type: 'typed', typed: r.typed }; }
+      else if (m === 'eth_sendTransaction') { const r = cleanTx(P[0], w.address, c.chainId); if (r.error) return r; q = { type: 'tx', tx: r.tx }; }
+      else return dErr(4200, 'Tahr Wallet does not support ' + cleanText(m, 60) + '.');
+      pruneDappReqs(); if (!rate('dapp:' + o)) return dErr(-32005, 'Too many requests. Wait a minute.');
+      if ([...dreqs.values()].filter(x => x.origin === o).length >= DAPP_PENDING_MAX) return dErr(-32002, 'Earlier requests still wait for the owner.');
+      return new Promise(res => { Object.assign(q, { id: uid('dq'), origin: o, walletId: w.id, chain: c.id, at: now(), tag, res }); dreqs.set(q.id, q); emit('dappreq', { id: q.id, origin: o, status: 'pending' }); });
+    },
+    dappGone(tag) { dropDappReqs(q => q.tag === tag, dErr(4001, 'The page was closed.')); },
     // ---------- strategies and orders: owner (panel) ----------
     async listPlans(agentId) { const l = await needUnlocked(); if (l) return l; expireTrading(); return S.plans.filter(x => !agentId || x.agentId === agentId).map(x => planView(x)); },
     async listOrders(agentId) { const l = await needUnlocked(); if (l) return l; expireTrading(); return S.orders.filter(x => !agentId || x.agentId === agentId).map(x => orderView(x)); },
@@ -1835,6 +1944,36 @@ export function createEngine(opts = {}) {
     const a = agentByOrigin(o); if (!a) return { err: err('NOT_CONNECTED', 'This site is not connected to Tahr Wallet. Call tahr_connect first.') };
     const l = await needUnlockedQuiet(); if (l) return { err: l };
     return { o, a };
+  }
+  // ---------- web3 sites: internals ----------
+  // requests live in memory only: if the worker restarts, the page's port breaks and the page gets an error, nothing is left to sign
+  const dreqs = new Map(), dhits = new Map();
+  const dappOf = o => S.dapps.find(d => d.origin === o) || null;
+  const hostName = o => { try { return new URL(o).host; } catch (e) { return o; } };
+  const dreqView = q => { const w = wallet(q.walletId), c = chainById(q.chain); return { id: q.id, origin: q.origin, type: q.type, at: q.at, walletId: q.walletId, account: w ? w.name : '', address: w ? w.address : null, chain: q.chain, chainName: c ? c.name : q.chain, sending: !!q.sending }; };
+  function endDappReq(q, answer, status) { if (!dreqs.delete(q.id)) return; q.res(answer); emit('dappreq', { id: q.id, origin: q.origin, status }); }
+  function dropDappReqs(f, answer) { for (const q of [...dreqs.values()]) if (f(q)) { if (q.sending) q.gone = true; else endDappReq(q, answer, 'gone'); } }
+  function pruneDappReqs() { const t = now(); dropDappReqs(q => t - q.at > DAPP_REQ_TTL, dErr(4001, 'No answer in the wallet.')); }
+  function emitDapp(o) { const d = dappOf(o), w = d && wallet(d.walletId), c = d && chainById(d.chain); emit('dapp', { origin: o, accounts: w ? [w.address] : [], chainId: c ? '0x' + c.chainId.toString(16) : null }); }
+  async function dropDapp(o) { dropDappReqs(q => q.origin === o, dErr(4100, 'The site was disconnected in the wallet.')); S.dapps = S.dapps.filter(d => d.origin !== o); await save('dapps'); emitDapp(o); }
+  function dappRate(o) { const t = now(), h = dhits.get(o); if (!h || t - h.t > 60000) { dhits.set(o, { t, n: 1 }); return true; } return ++h.n <= 600; }
+  async function tokenMeta(c, address) {
+    const k = findToken(c.id, address); if (k) return { symbol: k.symbol, decimals: k.decimals, known: true };
+    const pc = rpcFor(c), rd = f => pc.readContract({ address, abi: erc20Abi, functionName: f }).catch(() => null);
+    const [s, d] = await Promise.all([rd('symbol'), rd('decimals')]);
+    return { symbol: (typeof s === 'string' && cleanText(s, 12)) || null, decimals: d != null && Number.isInteger(Number(d)) && Number(d) >= 0 && Number(d) <= 36 ? Number(d) : null, known: false };
+  }
+  async function quoteDapp(c, from, tx) {
+    const pc = await checkedClient(c), [fees, bal, l1] = await Promise.all([feesOf(pc, c), pc.getBalance({ address: from }), l1FeeOf(pc, c, tx.data)]);
+    let gas = 21000n, error = null;
+    try { gas = await pc.estimateGas({ account: from, to: tx.to, value: tx.value, data: tx.data }); if (tx.data) gas += gas / 4n; }
+    catch (e) {
+      const k = classifyRpcError(e); if (k.network) throw e;
+      if (k.code !== 'FUNDS') error = 'The network says this transaction would fail, so it is not signed. You would only lose the fee.';
+    }
+    const feeWei = gas * fees.maxFeePerGas + l1;
+    if (!error && tx.value + feeWei > bal) error = 'Not enough ' + coinWord(c) + ' on ' + c.name + ' for the amount and the network fee.';
+    return { error, q: { tx, gas, gasPrice: fees.gasPrice, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas, feeWei } };
   }
   function okOrigin(o) {
     try { const u = new URL(String(o)); if (u.origin !== String(o)) return null;

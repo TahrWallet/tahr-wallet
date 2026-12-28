@@ -232,6 +232,7 @@
     function defChain() { try { var x = localStorage.getItem(LAST_NET_KEY); if (x && liveChain(x)) return x; } catch (e) { /* storage off */ } return firstLive(); }
     function rememberNet(id) { if (!liveChain(id)) return; try { localStorage.setItem(LAST_NET_KEY, id); } catch (e) { /* storage off */ } }
     function setNet(id) { if (id !== 'all' && !liveChain(id)) return; S.chain = id; try { localStorage.setItem(NET_KEY, id); } catch (e) { /* storage off */ } updTop(); if (S.onData) S.onData('chain'); say('Network: ' + (id === 'all' ? 'all networks' : chainName(id))); }
+    var HOST = (opts && opts.host) || {};
     var dead = false, offs = [], vTimers = [], apTimer = null, sheet = null, uidc = 0, toastT = null, sched = {}, schedT = null;
     var R = h('div', { class: 'tw-root' });
     var W = h('div', { class: 'tw-win', role: 'region', 'aria-label': REALMODE ? 'Tahr Wallet' : 'Tahr Wallet, demo' });
@@ -243,7 +244,9 @@
     // ui5: bottom navigation bar: Home, AI (chat, if the panel provided an adapter), Agents, Activity. It does not float over content:
     // a separate grid row of the window under the scroll area, so the sticky chat input sits above it and sheets (absolute, z 20) go over it.
     var navEl = h('nav', { class: 'tw-nav', 'aria-label': 'Main', 'data-tw': 'nav', hidden: true });
-    add(W, [top, body, foot, navEl, toastEl, live]); R.appendChild(W); host.appendChild(R);
+    // the site in the open tab: a flat row above the navigation (extension only, HOST.siteTab)
+    var siteEl = h('div', { class: 'tw-site', role: 'region', 'aria-label': 'Site in the open tab', 'data-tw': 'sitebar', hidden: true });
+    add(W, [top, body, foot, siteEl, navEl, toastEl, live]); R.appendChild(W); host.appendChild(R);
 
     function uid(p) { return 'tw-' + (p || 'x') + '-' + (++uidc); }
     function chainIsTest(id) { var c = chains.filter(function (x) { return x.id === id; })[0]; return c ? c.testnet !== false : true; }
@@ -500,7 +503,7 @@
       });
     }
     function loadAll() {
-      loadWallets(); loadBal(); loadAgents(); loadActs(); loadApprovals(); loadTokens(); loadContacts(); loadSites(); loadPrices(); if (TRADING) loadTrading();
+      loadWallets(); loadBal(); loadAgents(); loadActs(); loadApprovals(); loadTokens(); loadContacts(); loadSites(); loadDapps(); loadDreqs(); loadPrices(); if (TRADING) loadTrading();
       if (RAILS2 && typeof api.listTemplates === 'function') Promise.resolve(api.listTemplates()).then(function (l) { if (!dead && Array.isArray(l)) { S.templates = l; notify('agents'); } }, function () { /* */ });
     }
     // sites the owner allowed window.tahr on (extension); the landing mock has no such method
@@ -558,6 +561,7 @@
     offs.push(api.on('balances', function () { schedule('bal'); }));             // a non-EVM node answered later: re-read balances
     if (REALMODE) offs.push(api.on('connect', function () { schedule('approvals'); loadSites(); }));
     if (REALMODE) offs.push(api.on('sites', function () { loadSites(); }));
+    if (REALMODE) { offs.push(api.on('dapp', function () { loadDapps(); })); offs.push(api.on('dappreq', function () { loadDreqs(); })); }
     // ---------- agent trading: plans, orders, P&L report (extension and demo; the landing mock has no such methods, the block stays silent) ----------
     // Presentation only: approve / reject / pause / cancel call the engine; it checks rails and budgets.
     S.plans = []; S.orders = []; var trT = null;
@@ -958,10 +962,10 @@
     function render() {
       if (dead) return;
       S.onData = null; S.onChatViews = null; S.chatAsk = null; S.chatSay = null; S.chatReply = null; S.chatSettings = null;
-      if (S.state.locked) { W.classList.add('is-locked'); top.hidden = true; top.replaceChildren(); navEl.hidden = true; body.replaceChildren(viewLock()); return; }
+      if (S.state.locked) { W.classList.add('is-locked'); top.hidden = true; top.replaceChildren(); navEl.hidden = true; drawSite(); body.replaceChildren(viewLock()); return; }
       var full = !!MENU_VIEWS[S.view];                                  // menu and its screens: a full-screen list, no header
       W.classList.remove('is-locked'); W.classList.toggle('is-menu', full); top.hidden = full; if (!top.firstChild) buildTop();
-      navEl.hidden = false; updNav();
+      navEl.hidden = false; updNav(); drawSite();
       updTop();
       var fn = VIEWS[S.view] || viewHome; body.replaceChildren(fn());
       if (TXB) txbDraw(false);
@@ -1496,6 +1500,127 @@
       mode();
       return h('div', { class: 'tw-cf-go' }, [b, prog, h('label', { class: 'tw-cbx tw-cf-switch' }, [h('span', { text: 'Tap once instead of holding' }), h('span', { class: 'tw-sw' }, [cb, h('i', { 'aria-hidden': 'true' })])]), h('span', { class: 'tw-sr', id: hid, text: 'Press and hold for one second, or turn on the switch below and press once.' })]);
     }
+
+    // ---------- web3 sites: the bar, "Connect", and what a site asks to sign ----------
+    var DOFF_KEY = 'tw.siteAskOff', dreqSeen = {};
+    function siteHost(o) { try { return new URL(o).host; } catch (e) { return String(o); } }
+    function siteFav(o) {
+      var el = h('span', { class: 'tw-site-ic', 'aria-hidden': 'true' }, icon('globe')), u = o && typeof HOST.siteIcon === 'function' ? HOST.siteIcon(o) : null;
+      if (u) { var im = h('img', { src: u, alt: '', draggable: 'false' }); im.addEventListener('load', function () { el.replaceChildren(im); }); }
+      return el;
+    }
+    function dappFor(o) { return (S.dapps || []).filter(function (d) { return d.origin === o; })[0] || null; }
+    function loadDapps() {
+      if (!REALMODE || S.state.locked || dead) return Promise.resolve();
+      return Promise.resolve(api.listDapps()).then(function (r) { if (dead || !Array.isArray(r)) return; S.dapps = r; drawSite(); notify('sites'); }, function () { /* */ });
+    }
+    function loadDreqs() {
+      if (!REALMODE || S.state.locked || dead) return Promise.resolve();
+      return Promise.resolve(api.listDappRequests()).then(function (r) {
+        if (dead || !Array.isArray(r)) return; S.dreqs = r; drawSite();
+        if (S.dreqOpen && !r.some(function (x) { return x.id === S.dreqOpen; }) && sheet) { closeSheet(); toast('The request is closed'); }
+        var nx = r.filter(function (x) { return !dreqSeen[x.id]; })[0];    // a new request opens by itself, but never over another sheet
+        if (nx && !sheet) dreqSheet(nx);
+      }, function () { /* */ });
+    }
+    function loadSiteTab() { if (typeof HOST.siteTab !== 'function' || dead) return; Promise.resolve(HOST.siteTab()).then(function (t) { if (dead) return; S.site = t; S.siteKey = null; drawSite(); }, function () { /* */ }); }
+    function drawSite() {
+      var t = S.site, q = (S.dreqs || [])[0], d = t && t.origin ? dappFor(t.origin) : null, off = false;
+      try { off = localStorage.getItem(DOFF_KEY) === '1'; } catch (e) { /* storage off */ }
+      var show = !S.state.locked && (q || (t && (t.origin || (t.ask && !off)))); siteEl.hidden = !show; W.classList.toggle('has-site', !!show);
+      if (!show) { S.siteKey = null; siteEl.replaceChildren(); return; }
+      var key = JSON.stringify([q ? q.id : 0, (S.dreqs || []).length, t, d]); if (key === S.siteKey) return; S.siteKey = key;
+      function row(ic, a, b, label, tw, fn, main) {
+        return [ic, h('span', { class: 'tw-site-txt' }, [h('b', { text: a, title: a }), h('small', { text: b })]), h('button', { type: 'button', class: 'tw-site-b' + (main ? ' is-main' : ''), 'data-tw': tw, onclick: fn, text: label })];
+      }
+      siteEl.setAttribute('data-state', q ? 'request' : t.ask ? 'ask' : d ? 'on' : 'off');
+      if (q) rc.apply(null, [siteEl].concat(row(siteFav(q.origin), siteHost(q.origin), (q.type === 'tx' ? 'asks to confirm a transaction' : 'asks for a signature') + (S.dreqs.length > 1 ? ' · ' + S.dreqs.length + ' waiting' : ''), 'Review', 'site-review', function () { dreqSheet(q); }, true)));
+      else if (t.ask) rc.apply(null, [siteEl].concat(row(siteFav(null), 'Use Tahr on sites', 'show the open site here', 'Turn on', 'site-turnon', askTabsSheet, true), [ibtn('close', 'Hide this row', function () { try { localStorage.setItem(DOFF_KEY, '1'); } catch (e) { /* */ } drawSite(); }, 'tw-site-x')]));
+      else if (d) rc.apply(null, [siteEl].concat(row(siteFav(t.origin), siteHost(t.origin), 'Connected · ' + d.account + ' · ' + chainName(d.chain), 'Manage', 'site-manage', function () { dappSheet(t.origin); })));
+      else rc.apply(null, [siteEl].concat(row(siteFav(t.origin), siteHost(t.origin), 'Not connected', 'Connect', 'site-link', function () { dappSheet(t.origin); }, true)));
+    }
+    function askTabsSheet() {
+      openSheet('Use Tahr on sites', function (ctx) {
+        var x = h('div', { class: 'tw-hint', role: 'alert' }), b = btn('Turn on', function () { run(b, function () { return HOST.askTabs(); }, function (r) { if (r && r.ok) { ctx.close(); loadSiteTab(); toast('On. Open a site and press Connect.'); } else { x.textContent = plainErr(r); x.className = 'tw-hint is-bad'; } }); }, 'is-main is-wide');
+        b.setAttribute('data-tw', 'site-perm');
+        return [h('p', { class: 'tw-muted', style: 'margin:0 0 10px;font-size:13px', text: 'The wallet will show the site you have open, with its icon, and a Connect button.' }),
+          h('p', { class: 'tw-muted', style: 'margin:0 0 12px;font-size:13px', text: 'Chrome calls this permission "Read your browsing history". Tahr looks only at the address of the open tab. It keeps no history and sends it nowhere.' }), x, b];
+      });
+    }
+    // connect a site, or change what a connected one sees
+    function dappSheet(origin) {
+      var d = dappFor(origin), t = S.site || {};
+      openSheet(d ? 'Connected site' : 'Connect to this site', function (ctx) {
+        var x = h('div', { class: 'tw-hint', role: 'alert', 'data-tw': 'dapp-hint' });
+        var accs = (S.wallets || []).filter(function (w) { return w.canSign !== false; }), cur = (d && d.walletId) || S.state.activeWalletId;
+        var sel = h('select', { class: 'tw-in', 'aria-label': 'Account', 'data-tw': 'dapp-acc' }, accs.map(function (w) { return h('option', { value: w.id, selected: w.id === cur, text: w.name + ' · ' + short(w.address) }); }));
+        var nets = chains.filter(function (c) { return c.enabled !== false && !c.nonEvm; });
+        var net = d ? h('select', { class: 'tw-in', 'aria-label': 'Network', 'data-tw': 'dapp-net' }, nets.map(function (c) { return h('option', { value: c.id, selected: c.id === d.chain, text: c.name }); })) : null;
+        var b = btn(d ? 'Save' : 'Connect', function () {
+          run(b, function () { return HOST.connectDapp(origin, { walletId: sel.value, chain: net ? net.value : undefined }); }, function (r) {
+            if (r && r.ok) { ctx.close(); loadDapps(); toast(d ? 'Saved' : 'Connected. Choose Tahr Wallet on the site.', 3500); } else { x.textContent = plainErr(r); x.className = 'tw-hint is-bad'; }
+          });
+        }, 'is-main is-wide'); b.setAttribute('data-tw', 'dapp-ok');
+        var off = d ? btn('Disconnect', function () { run(off, function () { return api.removeDapp(origin); }, function (r) { if (r && r.ok) { ctx.close(); loadDapps(); toast('Disconnected'); } else x.textContent = plainErr(r); }); }, 'is-wide') : null; if (off) off.setAttribute('data-tw', 'dapp-off');
+        var rl = d && HOST.reloadTab && t.origin === origin ? btn('Reload the page', function () { HOST.reloadTab(t.tabId); ctx.close(); }, 'is-wide') : null; if (rl) rl.setAttribute('data-tw', 'dapp-reload');
+        return [h('div', { class: 'tw-dq-site' }, [siteFav(origin), h('b', { 'data-tw': 'dapp-origin', text: siteHost(origin) })]),
+          h('div', { class: 'tw-field' }, [h('label', { text: 'Account' }), sel]), net ? h('div', { class: 'tw-field' }, [h('label', { text: 'Network' }), net]) : null,
+          h('ul', { class: 'tw-dq-can' }, [h('li', { text: 'The site sees this address and its balance.' }), h('li', { text: 'It can ask you to sign or pay. You confirm each time here.' }), h('li', { text: 'It never gets your keys or recovery phrase.' })]),
+          d ? h('p', { class: 'tw-muted', style: 'margin:0 0 10px;font-size:12px', text: 'The site does not show Tahr? Reload the page. Access to tokens you gave earlier stays after Disconnect.' }) : null, x, b, rl, off].filter(Boolean);
+      });
+    }
+    // what a site asks to sign. Confirm works only on the review shown here (reviewId); an old fee means a new review.
+    function dreqSheet(q) {
+      dreqSeen[q.id] = 1;
+      toastEl.classList.remove('is-on');
+      openSheet(q.type === 'tx' ? 'Confirm transaction' : 'Sign request', function (ctx) {
+        var box = h('div', { 'data-tw': 'dreq' }), msg = h('div', { role: 'alert', 'data-tw': 'dreq-msg' });
+        var no = btn('Reject', function () { run(no, function () { return api.rejectDapp(q.id); }, function () { S.dreqOpen = null; ctx.close(); loadDreqs(); toast('Rejected. Nothing was signed.'); }); }, ''); no.setAttribute('data-tw', 'dreq-no');
+        var yes = btn(q.type === 'tx' ? 'Confirm' : 'Sign', null, 'is-main'); yes.setAttribute('data-tw', 'dreq-yes'); yes.disabled = true;
+        var rv = null;
+        function full(a) { return h('span', { class: 'tw-mono tw-wrap', text: a }); }
+        function load() {
+          yes.disabled = true; box.replaceChildren(skel(3));
+          Promise.resolve(api.reviewDapp(q.id)).then(function (r) {
+            if (dead || !box.isConnected) return;
+            if (!r || !r.ok) { box.replaceChildren(errBox(plainErr(r), load)); return; }
+            rv = r.reviewId; draw(r);
+            if (!(r.errors || []).length) setTimeout(function () { if (rv === r.reviewId && !yes.classList.contains('is-busy')) yes.disabled = false; }, 500);   // no confirm by a click meant for something else
+          }, function () { box.replaceChildren(errBox('No answer.', load)); });
+        }
+        function draw(r) {
+          var tk = r.token ? (r.token.symbol || short(r.token.address)) : '', rows = [], head = { message: r.signIn ? 'Sign in with your address' : 'Sign a message', typed: r.permits && r.permits.length ? 'Give access to your tokens' : 'Sign data', send: 'Send ' + amt(r.value) + ' ' + r.symbol,
+            transfer: 'Send ' + r.amount + ' ' + tk, transferFrom: 'Move ' + r.amount + ' ' + tk, approve: 'Give access to your ' + (tk || 'tokens'), approveAll: r.on ? 'Give access to a whole collection' : 'Remove access to a collection', call: 'Contract call' }[r.kind];
+          if (r.kind === 'approve' && r.amount === '0') head = 'Remove access to your ' + tk;
+          (r.permits || []).forEach(function (p) { rows.push(['Token', h('span', {}, [(p.amount == null ? 'amount not shown' : p.amount) + ' ' + (p.symbol || ''), p.token ? full(' ' + p.token) : null])]); });
+          if (r.kind === 'approve') rows.push(['Amount', r.amount === 'unlimited' ? 'Unlimited' : r.amount + ' ' + tk, 'dreq-amount']);
+          if (r.spender) rows.push(['Who gets access', full(r.spender), 'dreq-spender']);
+          if (r.kind === 'send' || r.kind === 'transfer' || r.kind === 'transferFrom') rows.push(['To', full(r.to), 'dreq-to']);
+          if (r.kind !== 'send' && Number(r.value) > 0) rows.push(['You also pay', amt(r.value) + ' ' + r.symbol, 'dreq-value']);
+          if (r.token) rows.push(['Token contract', full(r.token.address)]);
+          if (r.contract && (!r.token || r.contract.toLowerCase() !== r.token.address.toLowerCase())) rows.push(['Contract', full(r.contract)]);
+          if (r.app) rows.push(['App says it is', r.app]);
+          rows.push(['Account', r.account + ' · ' + short(r.address)]); rows.push(['Network', r.chainName]);
+          if (r.fee != null) rows.push(['Network fee', feeCoinUsd(r.chain, r.symbol, Number(r.fee), true), 'dreq-fee']);
+          rc(box, h('h4', { class: 'tw-dq-h', 'data-tw': 'dreq-head', text: head }), cfRows(rows),
+            r.text != null ? h('pre', { class: 'tw-dq-text', tabindex: '0', 'data-tw': 'dreq-text', text: r.text }) : null,
+            r.data ? h('details', { class: 'tw-dq-data' }, [h('summary', { text: 'Raw data' }), h('pre', { class: 'tw-dq-text', text: r.data })]) : null,
+            (r.warnings || []).length ? h('div', { class: 'tw-dq-warn' + (r.danger ? ' is-bad' : ''), 'data-tw': 'dreq-warn', role: 'note' }, r.warnings.map(function (w) { return h('p', { text: w }); })) : null,
+            (r.errors || []).length ? h('div', { class: 'tw-err', 'data-tw': 'dreq-err', text: r.errors[0] }) : null);
+        }
+        yes.addEventListener('click', function () {
+          if (!rv) return; var id = rv;
+          run(yes, function () { return api.approveDapp(q.id, id); }, function (r) {
+            if (r && (r.ok || r.code === 'UNCERTAIN')) { S.dreqOpen = null; ctx.close(); loadDreqs(); toast(r.ok ? (q.type === 'tx' ? 'Sent. See Activity.' : 'Signed') : plainErr(r), r.ok ? 2200 : 5000); return; }
+            msg.replaceChildren(h('div', { class: 'tw-err', text: plainErr(r) })); rv = null; load();
+          });
+        });
+        load();
+        return [h('div', { class: 'tw-dq-site' }, [siteFav(q.origin), h('b', { 'data-tw': 'dreq-origin', text: siteHost(q.origin) })]), box, msg, h('div', { class: 'tw-row-btns' }, [no, yes])];
+      }, { tw: 'dreq-sheet', onClose: function () { S.dreqOpen = null; S.siteKey = null; drawSite(); } });
+      S.dreqOpen = q.id;
+    }
+    if (REALMODE && typeof HOST.siteTab === 'function') { offs.push(HOST.onSiteTab(loadSiteTab)); loadSiteTab(); }
 
     // ---------- dangerous action confirmation: Enter confirms, Esc or the backdrop cancels ----------
     // o: { title, text (string or nodes), ok: 'Delete', tw, onOk: () => Promise<{ok}> }. An error stays in the dialog.
@@ -3520,7 +3645,6 @@
 
     // ---------- menu (gear): rows with a thin icon, groups with captions; host = what the extension page supports ----------
     // opts.host: { mode: 'panel'|'popup'|'tab', openFull(), switchMode('popup'|'panel'), version }. No function, no row.
-    var HOST = (opts && opts.host) || {};
     function pendingN() { return S.approvals.filter(function (x) { return x.status === 'pending'; }).length + (S.connN || 0) + tradePend(); }
     function mhead(title) { return h('div', { class: 'tw-head tw-mhead' }, [ibtn('back', 'Back', function () { back(); }, 'is-line'), h('h2', { text: title }), demoChip()]); }
     // o: { ic, label, sub, tw, badge, onclick, href, bad, ext, aria }
@@ -3668,8 +3792,13 @@
         S.agents.forEach(function (a) { (a.origins || []).forEach(function (o) { rows.push({ a: a, o: o }); }); });
         // allowed by the owner, but the agent is not connected yet (waiting for tahr_connect, or the request was declined/expired)
         (S.sites || []).forEach(function (s) { if (!rows.some(function (r) { return r.o === s.origin; })) rows.push({ a: null, o: s.origin, pending: s.pending }); });
+        var web = (S.dapps || []).map(function (d) {
+          var b = btn('Manage', function () { dappSheet(d.origin); }, 'is-small'); b.setAttribute('aria-label', 'Manage ' + siteHost(d.origin)); b.setAttribute('data-tw', 'dapp-manage');
+          return h('li', { class: 'tw-ct', 'data-tw': 'dapp', 'data-origin': d.origin }, [siteFav(d.origin), h('span', { class: 'tw-li-main' }, [h('b', { class: 'tw-mono', style: 'font-size:13px;overflow-wrap:anywhere', text: siteHost(d.origin) }), h('small', { text: d.account + ' · ' + chainName(d.chain) + ' · asks you each time' })]), b]);
+        });
+        if (web.length && !rows.length) { box.replaceChildren(h('ul', { class: 'tw-list', 'aria-label': 'Web3 sites' }, web)); return; }
         if (!rows.length) { box.replaceChildren(empty(REALMODE ? (typeof HOST.connectSite === 'function' ? 'No site is connected. Open the agent site in a tab, then press Connect this site.' : 'No site is connected. An agent site asks through window.tahr; you decide here in the panel.') : 'No site is connected. In this demo agents run inside the wallet.')); return; }
-        var ul = h('ul', { class: 'tw-list', 'aria-label': 'Connected sites' });
+        var ul = h('ul', { class: 'tw-list', 'aria-label': 'Connected sites' }, web);
         rows.forEach(function (r) {
           var b = btn(r.a ? 'Disconnect' : 'Remove', function () { confirmDisconnect(r.a, r.o); }, 'is-small');
           b.setAttribute('data-tw', 'site-disconnect'); b.setAttribute('aria-label', (r.a ? 'Disconnect ' : 'Remove ') + r.o);

@@ -1,5 +1,7 @@
 # Agent API: `window.tahr`
 
+> For an ordinary web3 site with a Connect wallet button, see [WEB3-SITES.md](WEB3-SITES.md): the standard Ethereum provider, no Tahr code needed.
+
 An agent is a web page (https, or localhost while developing). The page **proposes** payments, swaps, plans and orders. The wallet moves the money, and only inside the rails the owner set.
 
 Source of truth: `extension/src/inpage.js`, `extension/src/content.js`, `extension/src/bg.js`, `extension/src/core/engine.js`.

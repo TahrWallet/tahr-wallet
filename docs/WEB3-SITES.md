@@ -1,0 +1,36 @@
+# Web3 sites: the Ethereum provider
+
+Tahr works on ordinary web3 sites with a standard provider: [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193), announced by [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) as `Tahr Wallet`, rdns `ink.tahr`. A site that lists wallets by EIP-6963 needs no extra code.
+
+## Connecting
+
+1. The owner opens the site. The wallet shows its icon and domain in a row above the navigation. For this row Chrome asks once for the optional `tabs` and `favicon` permissions.
+2. The owner presses **Connect**, picks an account and allows the site in Chrome's prompt.
+3. The provider appears on that origin without a reload. A site that looks for wallets only while loading needs one reload.
+4. **Manage** changes the account or network, or disconnects the site. Disconnect removes the script and the Chrome permission.
+
+Before step 2 the page has no provider, so Tahr is not in the site's wallet list yet. This is on purpose: sites cannot find out that you use Tahr. `window.ethereum` is set only when no other wallet took it.
+
+## Methods
+
+| Methods | Answer |
+|---|---|
+| `eth_requestAccounts`, `eth_accounts`, `eth_chainId`, `net_version`, `wallet_getPermissions`, `wallet_requestPermissions` | At once: the one account and network the owner chose |
+| `wallet_switchEthereumChain`, `wallet_addEthereumChain` | At once for networks Tahr supports, `4902` for others |
+| Read calls (`eth_call`, `eth_getBalance`, `eth_getLogs` and others) | From the wallet's public node, up to 600 a minute |
+| `personal_sign`, `eth_signTypedData_v4`, `eth_sendTransaction` | Wait for the owner. Rejected or closed: `4001` |
+| `eth_sign`, `eth_signTransaction`, contract creation, batches | `4200`, not supported |
+| `wallet_revokePermissions` | Disconnects the site |
+
+Events: `connect`, `accountsChanged`, `chainChanged`.
+
+## What the owner sees
+
+- The domain, taken from Chrome and not from the page, the account and the network.
+- Known calls in words: a transfer, access to a token, access to a whole collection. An unknown call is shown as an unknown call.
+- Warnings for unlimited access, permits, a sign-in for another domain, hidden characters and unreadable messages.
+- The fee computed by the wallet. Gas, fee and nonce values from the site are ignored.
+
+A transaction that the network says would fail cannot be confirmed. A review is good for 60 seconds, and only what it showed is signed. A request ends when its page closes or after 10 minutes.
+
+Agent limits do not apply here: these are the owner's own actions, confirmed one by one.

@@ -43,6 +43,7 @@ Showing the phrase and removing the wallet require the password; *Erase* require
 - The page talks only to a fixed list of 14 `tahr_*` methods through `content.js`; keys and signing stay in the service worker.
 - The **origin comes from Chrome** (`sender.origin`), not from the page. One origin = one agent; a site sees only its own agent, requests, plans, orders and report.
 - 30 requests per minute per site; agent requests never extend auto-lock; `LOCKED` when locked.
+- **Web3 sites** (`window.ethereum`, EIP-6963) are a separate permission with its own scripts, on origins the owner connected from the site bar. No signature or transaction happens without the owner's click on a review of that exact request. See [WEB3-SITES.md](WEB3-SITES.md).
 - The service worker accepts panel commands only from the extension's own pages and only for an explicit method allow-list.
 
 ## Chat data flow
@@ -53,7 +54,8 @@ The store build has no chat server: every answer is made on the device. A build 
 
 | Adversary | Goal | Defence |
 |---|---|---|
-| **Any web page** | read keys, sign, trigger payments | No provider on sites the owner did not connect. Even on connected sites only the 14-method bridge; origin from Chrome. |
+| **Any web page** | read keys, sign, trigger payments | No provider on sites the owner did not connect. On an agent site only the 14-method bridge; on a web3 site reads, and requests that wait for the owner. Origin from Chrome. |
+| **A connected web3 site that turned bad** | get an approval or a transfer signed | Each request is decoded and named; unlimited approvals, permits, collection-wide access, unreadable messages and sign-ins for another domain are called out; the network's own simulation must pass. The owner can still confirm a harmful request. |
 | **A connected agent site** | spend or trade more, elsewhere, or as another agent | All rails checked in the engine before signing; refusals are whole; lines rechecked on approval; plan budgets are hard caps; drawdown stop; one origin = one agent; rate limit. |
 | **A malicious or broken RPC node** | make the wallet sign for another chain, lie about state | `eth_chainId` check before signing; chain id in signature; fallback node; Tron / Stellar transactions verified locally before signing; node errors map to explicit codes, never to a silent retry with different data. A lying node can still show wrong balances or history. |
 | **Price / swap manipulation** | sandwich, drain via a skewed pool | Verified Uniswap v3 contracts only; `minOut` enforced on-chain; simulation before signing; exact-amount approvals; pool price checked against DefiLlama (`PRICE_DEVIATION`); sanity bands on derived prices. |

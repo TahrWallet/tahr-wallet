@@ -32,7 +32,7 @@ await build({ ...common, entryPoints: ['src/bg.js'], outfile: path.join(D, 'bg.j
 // __DEV__: the temporary onboarding button "Skip this step (testing)" exists only in dev; in --release the branch is stripped (minifySyntax folds false ? … : null, tree-shaking removes the functions).
 // __DEMO__: the demo page's "Sample agents" hook is always false in the extension package (demo/build-demo.mjs sets true).
 await build({ ...common, entryPoints: ['src/panel.js'], outfile: path.join(D, 'panel.js'), format: 'iife', minifySyntax: RELEASE, define: { __DEV__: JSON.stringify(!RELEASE), __DEMO__: 'false' } });
-for (const f of ['inpage', 'content']) await build({ ...common, entryPoints: ['src/' + f + '.js'], outfile: path.join(D, f + '.js'), format: 'iife' });
+for (const f of ['inpage', 'content', 'provider', 'dapp-content']) await build({ ...common, entryPoints: ['src/' + f + '.js'], outfile: path.join(D, f + '.js'), format: 'iife', define: { __ICON__: JSON.stringify('data:image/png;base64,' + fs.readFileSync('static/icons/128.png').toString('base64')) } });
 for (const f of ['wallet.js', 'wallet.css']) fs.copyFileSync(path.resolve('../wallet', f), path.join(D, f));
 fs.cpSync(path.resolve('../wallet/assets'), path.join(D, 'assets'), { recursive: true });   // pixel font and the rock
 fs.cpSync('static', D, { recursive: true });
@@ -65,6 +65,7 @@ for (const c of CHAINS) for (const u of [c.rpc, ...(c.rpcFallback || [])]) {    
 }
 const connect = ((csp.match(/connect-src ([^;]*)/) || [])[1] || '').trim().split(/\s+/);
 // content script only on connected sites: no static content_scripts; bg.js registers it (chrome.scripting) with the owner's permission
+if ((man.optional_permissions || []).sort().join() !== 'favicon,tabs') bad.push('optional_permissions must be exactly favicon, tabs (asked from the site bar)');
 if (man.content_scripts) bad.push('manifest has static content_scripts: the bridge must be registered per connected site');
 for (const p of ['notifications', 'scripting', 'storage', 'sidePanel', 'alarms']) if (!man.permissions.includes(p)) bad.push('permission missing: ' + p);
 for (const p of ['tabs', '<all_urls>', 'webRequest', 'cookies', 'history']) if (man.permissions.includes(p)) bad.push('permission not wanted: ' + p);

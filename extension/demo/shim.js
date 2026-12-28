@@ -89,7 +89,7 @@ const own = s => s && s.id === chrome.runtime.id && typeof s.url === 'string' &&
 const ports = new Set();
 const toPorts = (e, d) => ports.forEach(p => { try { p.postMessage({ ev: e, d }); } catch (x) { /* panel closed */ } });
 function wireEngine(eng) {                                                       // engine events -> panel port and demo notifications
-  ['state', 'activity', 'agent', 'approval', 'connect', 'rpc', 'sites', 'txstep', 'plan', 'order', 'session', 'balances'].forEach(e => eng.on(e, d => toPorts(e, d)));
+  ['state', 'activity', 'agent', 'approval', 'connect', 'rpc', 'sites', 'txstep', 'plan', 'order', 'session', 'balances', 'dapp', 'dappreq'].forEach(e => eng.on(e, d => toPorts(e, d)));
   eng.on('approval', onApproval);
   eng.on('session', onSession);
   eng.on('agent', d => { if (d && d.event === 'panic') [...NOTES.keys()].forEach(k => { if (k.startsWith('ap-')) dropNote(k); }); });
@@ -149,6 +149,7 @@ chrome.runtime.onConnect.addListener(port => {
   port.onDisconnect.addListener(() => ports.delete(port));
   port.onMessage.addListener(async m => {
     if (gate) await gate;                                                  // DEMO: while demo data is being built, the panel waits (the old engine must not write to storage)
+    if (m && m.method === 'connectDapp') { const r = await E.allowDapp(m.args[0], m.args[1]); try { port.postMessage({ id: m.id, r }); } catch (e) { /* panel closed */ } return; }
     const isChat = m && Object.hasOwn(CHAT, m.method);
     if (!m || typeof m.id !== 'number' || (!isChat && (!ALLOWED.has(m.method) || typeof E[m.method] !== 'function'))) { port.postMessage({ id: m && m.id, r: { ok: false, code: 'BAD_ARG', message: 'Unknown method.' } }); return; }
     let r; const args = Array.isArray(m.args) ? m.args : [];
@@ -221,6 +222,8 @@ globalThis.tmDemoSeed = seedDemo;
 globalThis.tmDemoConnect = async (origin, info) => { await E.allowSite(origin); return E.siteConnect(origin, info); };   // site/shots.cjs: the connect request screen
 // ui6: the top bar "DEMO: simulated network" is gone; "Sample agents" is a row in the wallet menu (gear → Demo group).
 // panel.js passes this array to wallet.js as host.demoActions; the result is a wallet toast and a demo system notification.
+// the site in the "open tab" for the bar above the navigation: there is no real tab here, so it is our own site
+globalThis.TM_DEMO_SITE = { origin: 'https://tahr.ink', icon: __DEMO_ICON__ };
 globalThis.TM_DEMO_ACTIONS = [{
   tw: 'demo-seed', label: 'Sample agents', sub: '3 agents, a week of history', done: 'Sample agents loaded',
   run: async () => {
