@@ -6,7 +6,7 @@ This page states what the engine checks (`extension/src/core/engine.js`: `switch
 
 Every agent action (payment, swap, plan step, order fill, dry run) passes these rails in order. The **first** refusal is the answer: nothing is signed, nothing is sent, later rails are not asked.
 
-<p align="center"><img src="images/diagram-rails.svg" alt="The five rails in order" width="100%"></p>
+<p align="center"><img src="images/rails.png" alt="The five rails in order" width="100%"></p>
 
 | # | Rail (code tag) | Plain name in the wallet | Question |
 |---|---|---|---|

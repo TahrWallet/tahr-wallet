@@ -3,11 +3,11 @@
 What Tahr Wallet protects, against whom, and what it does **not** protect. This is the maintainers' own analysis.
 
 > [!WARNING]
-> Mainnets move real funds. Use test networks or small amounts first.
+> A mainnet transaction cannot be undone. Use test networks or small amounts first.
 
-<p align="center"><img src="images/diagram-keys.svg" alt="Key lifecycle: encrypted at rest, plain only in session memory while unlocked" width="100%"></p>
+<p align="center"><img src="images/diagram-keys.png" alt="Key lifecycle: encrypted at rest, plain only in session memory while unlocked" width="100%"></p>
 
-<p align="center"><img src="images/diagram-send-outcome.svg" alt="Every send is tied to its hash: sent, not sent, unknown" width="100%"></p>
+<p align="center"><img src="images/diagram-send-outcome.png" alt="Every send is tied to its hash: sent, not sent, unknown" width="100%"></p>
 
 ## Assets
 

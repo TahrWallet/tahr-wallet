@@ -3,7 +3,7 @@
 Every network Tahr Wallet knows, where it connects, and what works there. Source of truth: `extension/src/core/chains.js` (networks, tokens, swap contracts) and `extension/src/core/nonevm/` (Bitcoin, Solana, Tron, Stellar). If this page and the code disagree, the code wins.
 
 > [!WARNING]
-> Mainnets move real funds. Start on the test networks or with small amounts.
+> A mainnet transaction cannot be undone. Start on the test networks or with small amounts.
 
 ## Summary
 
