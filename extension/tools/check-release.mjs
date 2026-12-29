@@ -108,6 +108,9 @@ async function smoke(D, choice) {
     await p.click('button:text-is("I have a recovery phrase")'); await p.fill('textarea', 'test test test test test test test test test test test junk');
     const pws = p.locator('input[type=password]'); await pws.nth(0).fill('harbour light 42'); await pws.nth(1).fill('harbour light 42');
     await p.click('button:text-is("Import")'); await p.waitForSelector('.tw-acts', { timeout: 30000 });
+    // a new wallet must not look like a test one: no test coins on Receive, Swap does not open on a test network
+    await p.click('[data-tw=act-receive]'); await p.waitForSelector('[data-tw=recv-addr]'); const rcv = await p.innerText('.tw-win'); await p.click('[data-tw=nav-home]'); await p.click('[data-tw=act-swap]'); await p.waitForSelector('[data-tw=net-network]'); const from = await p.innerText('[data-tw=net-network]'); await p.click('[data-tw=nav-home]');
+    ok(tag + 'nothing offers test coins, Swap opens on a mainnet', !/test (ETH|coins)|faucet/i.test(rcv) && !/Sepolia/.test(from), { from });
     await p.click('[data-tw=nav-chat]'); await p.waitForSelector('[data-tw=chat-input]');
     // first message: the wallet asks how the chat should work (the notice is visible at once or after Enter)
     const pick = '[data-tw=chat-notice-ok]';

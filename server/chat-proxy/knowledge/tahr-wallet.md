@@ -22,7 +22,7 @@ Tahr Wallet gives AI agents a wallet with rails. You draw the line; the agent sp
 - More accounts: the account menu in the header (Add account) adds the next address from the same recovery phrase (derivation path m/44'/60'/0'/0/i: account 1 is index 0, account 2 is index 1, and so on). There is still one recovery phrase and one password. Accounts can be renamed (the pencil in the account menu) and each has its own coloured avatar made from its address. Each account has its own balances and its own history; switch accounts in the header.
 - Agents belong to the account they were connected to. When a site connects, the owner picks the account for its agent (by default the current one). An agent pays only from its own account.
 - Receive: the same address works on Base Sepolia and Sepolia. Test funds come from public test-network faucets.
-- Get test ETH: the button on an empty balance and on the Receive screen. Pick the network; the wallet opens a known public faucet page in a new tab and copies your address so you can paste it there. The wallet itself requests nothing from a faucet. Faucets: Base Sepolia — the faucet list in the Base docs (docs.base.org, Network faucets); Sepolia — the Sepolia PoW faucet (sepolia-faucet.pk910.de) and the Google Cloud Web3 faucet. Faucets are run by others and may ask you to sign in or to have some mainnet balance.
+- Get test ETH: shown only when Base Sepolia or Sepolia is picked on the home screen, on an empty balance and on the Receive screen. The wallet opens a known public faucet page in a new tab and copies your address so you can paste it there. The wallet itself requests nothing from a faucet. Faucets: Base Sepolia — the faucet list in the Base docs (docs.base.org, Network faucets); Sepolia — the Sepolia PoW faucet (sepolia-faucet.pk910.de) and the Google Cloud Web3 faucet. Faucets are run by others and may ask you to sign in or to have some mainnet balance.
 
 ## Send, contacts and QR codes
 
@@ -327,9 +327,9 @@ Templates are starting rails: Careful (daily line 10, ask above 5, per payment 5
 
 ### How do I get test ETH?
 <!-- id: faucet -->
-<!-- keys: test eth, faucet, кран, тестов, get test, получить eth, где взять -->
+<!-- keys: test eth, faucet, кран, тестов, get test -->
 <!-- actions: faucet, receive -->
-Press Get test ETH on an empty balance or on the Receive screen and pick the network. The wallet opens a public faucet page in a new tab and copies your address; paste it there. The wallet itself requests nothing. The same address works on Base Sepolia and Sepolia. Test coins have no value.
+Pick Base Sepolia or Sepolia in the network list on the home screen. Get test ETH then appears on an empty balance and on the Receive screen. The wallet opens a public faucet page in a new tab and copies your address; paste it there. The wallet itself requests nothing. The same address works on Base Sepolia and Sepolia. Test coins have no value.
 
 ### Can the chat change my agent's rails?
 <!-- id: chat_rails -->

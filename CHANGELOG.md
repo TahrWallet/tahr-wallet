@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org). The zip of each version is on the [Releases](https://github.com/TahrWallet/tahr-wallet/releases) page.
 
+## 0.6.1 (2026-12-29)
+
+### Fixed
+- A new wallet no longer offers test coins. The empty home screen says the wallet is empty and shows Receive. Get test ETH appears only after you pick Base Sepolia or Sepolia.
+- Send and Swap open on a mainnet by default. They used to open on a test network while the wallet was empty.
+
 ## 0.6.0 (2026-12-29)
 
 ### Added

@@ -588,16 +588,14 @@ export const FAQ = [
       "faucet",
       "кран",
       "тестов",
-      "get test",
-      "получить eth",
-      "где взять"
+      "get test"
     ],
     "actions": [
       "faucet",
       "receive"
     ],
-    "a": "Press Get test ETH on an empty balance or on the Receive screen and pick the network. The wallet opens a public faucet page in a new tab and copies your address; paste it there. The wallet itself requests nothing. The same address works on Base Sepolia and Sepolia. Test coins have no value.",
-    "ru": "Нажмите Get test ETH на пустом балансе или на экране Receive и выберите сеть. Кошелёк откроет публичный кран в новой вкладке и скопирует ваш адрес — вставьте его там. Сам кошелёк ничего не запрашивает. Один и тот же адрес работает в Base Sepolia и Sepolia. Тестовые монеты ничего не стоят."
+    "a": "Pick Base Sepolia or Sepolia in the network list on the home screen. Get test ETH then appears on an empty balance and on the Receive screen. The wallet opens a public faucet page in a new tab and copies your address; paste it there. The wallet itself requests nothing. The same address works on Base Sepolia and Sepolia. Test coins have no value.",
+    "ru": "Выберите Base Sepolia или Sepolia в списке сетей на главном экране. Тогда кнопка Get test ETH появится на пустом балансе и на экране Receive. Кошелёк откроет публичный кран в новой вкладке и скопирует ваш адрес — вставьте его там. Сам кошелёк ничего не запрашивает. Один и тот же адрес работает в Base Sepolia и Sepolia. Тестовые монеты ничего не стоят."
   },
   {
     "id": "chat_rails",

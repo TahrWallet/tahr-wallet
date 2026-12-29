@@ -437,6 +437,7 @@ const BAL_RE = /\b(balance|balances|holdings|what do i (have|hold|own)|how much 
 export function balanceReply(text, ctx) {
   const t = String(text || ''), ru = isRu(t); if (!BAL_RE.test(t)) return null;
   const net = chainName(ctx && ctx.chain), hs = ((ctx && ctx.holdings) || []).filter(h => h.amount > 0);
+  if (!hs.length && !/sepolia/.test((ctx && ctx.chain) || '')) return { text: ru ? 'На ' + net + ' монет пока нет. Receive покажет ваш адрес.' : 'You hold no coins on ' + net + ' yet. Receive shows your address.' };
   if (!hs.length) return { text: ru ? 'На ' + net + ' монет пока нет. Получить тестовый ETH: кнопка «Get test ETH» (откроет страницу крана и скопирует адрес) или Receive.' : 'You hold no coins on ' + net + ' yet. Get test ETH (it opens a faucet page and copies your address) or use Receive.' };
   return { text: (ru ? 'На ' + net + ' у вас: ' : 'On ' + net + ' you hold: ') + hs.map(h => fmtAmt(h.amount) + ' ' + h.symbol).join(', ') + (ru ? '. Другая сеть — переключите её над чатом.' : '. For the other network, switch it above the chat.') };
 }
@@ -985,7 +986,7 @@ const WHY_TXT = {
   MONTH_LINE_REACHED: ['The payment would cross the month line, so it was refused whole.', 'Платёж пересёк бы месячную линию, поэтому отклонён целиком.'],
   NEEDS_APPROVAL: ['It is above the approval threshold and waits for you.', 'Он выше порога одобрения и ждёт вашего решения.'],
   TIMED_OUT: ['Nobody answered the approval in time, so it was not sent (the safe default).', 'На запрос никто не ответил вовремя, поэтому он не отправлен (безопасное поведение).'],
-  FUNDS: ['All rails passed, but the wallet had not enough USDC or test ETH for the fee.', 'Все рельсы пройдены, но на кошельке не хватило USDC или тестового ETH на комиссию.'],
+  FUNDS: ['All rails passed, but the wallet had not enough USDC or coins for the network fee.', 'Все рельсы пройдены, но на кошельке не хватило USDC или монет на комиссию сети.'],
   COOLDOWN: ['Too soon after the agent\'s last trade: the cooldown between trades is still running.', 'Слишком скоро после прошлой сделки агента: пауза между сделками ещё идёт.'],
   DRAWDOWN_STOP: ['The coins this agent trades fell more than its drawdown stop in 24 h, so it paused itself.', 'Монеты, которыми торгует агент, подешевели за 24 ч больше его стопа по просадке, и он сам встал на паузу.'],
   PAIR_NOT_ALLOWED: ['This pair is not on the agent\'s list of allowed pairs.', 'Этой пары нет в списке разрешённых пар агента.'],

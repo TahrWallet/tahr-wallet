@@ -223,12 +223,12 @@
     // Default network for Send/Swap/chat: the token's network from parameters → home filter (if not "all") → the last network
     // with a send or swap (tw.lastNet, live network only) → the first live network. The old setting value was never stored and is not read.
     var LAST_NET_KEY = 'tw.lastNet';
-    // first default network: a testnet with coins (coins from earlier versions and tests), else a network with coins (network sheet order), else the first testnet, else the first live one
+    // first default network: a mainnet with coins (network sheet order), else a testnet with coins, else the first mainnet
     function firstLive() {
       if (!REALMODE && liveChain('base')) return 'base';
       var live = chains.filter(function (x) { return x.enabled !== false; }), held = ((S.bal && S.bal.assets) || []).map(function (a) { return a.chain; });
       var has = function (x) { return held.indexOf(x.id) >= 0; };
-      var c = live.filter(function (x) { return x.testnet && has(x); })[0] || live.filter(has)[0] || live.filter(function (x) { return x.testnet; })[0] || live[0] || chains[0]; return c.id;
+      var main = live.filter(function (x) { return !x.testnet; }); var c = main.filter(has)[0] || live.filter(has)[0] || main[0] || live[0] || chains[0]; return c.id;
     }
     function defChain() { try { var x = localStorage.getItem(LAST_NET_KEY); if (x && liveChain(x)) return x; } catch (e) { /* storage off */ } return firstLive(); }
     function rememberNet(id) { if (!liveChain(id)) return; try { localStorage.setItem(LAST_NET_KEY, id); } catch (e) { /* storage off */ } }
@@ -437,6 +437,9 @@
     };
     function faucetChains() { return chains.filter(function (c) { return c.enabled !== false && FAUCETS[c.id]; }); }
     function canFaucet() { return REALMODE && faucetChains().length > 0; }
+    // test coins are offered only to someone who picked a test network: a new wallet must not look like a test one
+    function onTestView() { return S.chain !== 'all' && chainIsTest(S.chain); }
+    function offerFaucet() { return canFaucet() && onTestView(); }
     function faucetSheet(chain0) {
       openSheet('Get test ETH', function (ctx) {
         var fc = faucetChains(), st = { chain: fc.some(function (c) { return c.id === chain0; }) ? chain0 : (fc.some(function (c) { return c.id === S.chain; }) ? S.chain : fc[0].id) };
@@ -1854,10 +1857,10 @@
           var dn = Object.keys(downNet).filter(function (id) { return S.chain === 'all' || id === S.chain; });   // A3: "nothing here" would be a lie
           if (dn.length) { listBox.replaceChildren(netDownEl(dn)); return; }
           if (!REALMODE) { listBox.replaceChildren(empty('Nothing on this network yet.', 'Bridge some in', function () { go('bridge'); })); return; }
-          var none = !S.bal.assets.length;
-          listBox.replaceChildren(emptyBox('empty-coins', 'drop', none ? 'No test coins yet' : 'Nothing on ' + chainName(S.chain) + ' yet',
-            none ? 'Start with free test ETH from a faucet, or receive from another wallet. The same address works on every test network.' : 'Get test ETH for this network, or receive from another wallet.',
-            [canFaucet() ? ['Get test ETH', function () { faucetSheet(S.chain !== 'all' ? S.chain : null); }, true, 'get-test-eth'] : null, ['Receive', function () { go('receive'); }, !canFaucet(), 'empty-receive']]));
+          var tv = offerFaucet();
+          listBox.replaceChildren(emptyBox('empty-coins', 'drop', S.chain === 'all' ? 'Your wallet is empty' : 'Nothing on ' + chainName(S.chain) + ' yet',
+            tv ? 'Get free test ETH for this network, or receive from another wallet.' : 'Receive coins to start. Your address is the same on every EVM network.',
+            [tv ? ['Get test ETH', function () { faucetSheet(S.chain); }, true, 'get-test-eth'] : null, ['Receive', function () { go('receive'); }, !tv, 'empty-receive']]));
           return;
         }
         var out = h('div'), by = {};
@@ -2268,8 +2271,8 @@
         if (S.actErr && !S.acts) { box.replaceChildren(errBox(S.actErr, function () { S.actErr = null; draw(); loadActs(); })); return; }
         if (!S.acts) { box.replaceChildren(skel(4)); return; }
         if (!S.acts.length && !(canChainHist() && isNx(F.net))) {
-          // Receive is the main next step; "Get test ETH" only while the account holds nothing on a mainnet (a funded mainnet wallet does not need a faucet)
-          rc(box, REALMODE ? emptyBox('empty-history', 'clock', 'No history yet', 'Sends, swaps, agent payments and incoming coins of this account show up here.', [['Receive', function () { go('receive'); }, true, 'empty-receive'], canFaucet() && !hasMainFunds() ? ['Get test ETH', function () { faucetSheet(null); }, false, 'get-test-eth'] : null])
+          // Receive is the main next step; "Get test ETH" only on a test network the user picked
+          rc(box, REALMODE ? emptyBox('empty-history', 'clock', 'No history yet', 'Sends, swaps, agent payments and incoming coins of this account show up here.', [['Receive', function () { go('receive'); }, true, 'empty-receive'], offerFaucet() ? ['Get test ETH', function () { faucetSheet(S.chain); }, false, 'get-test-eth'] : null])
             : empty('Nothing here yet. Try a swap.', 'Swap', function () { go('swap'); }), chainHistEntry());
           return;
         }
@@ -3142,8 +3145,8 @@
           h('div', { class: 'tw-qr', 'data-net': sel }, [REALMODE && root.TahrQR ? root.TahrQR(a) : qrSvg(a), h('span', { class: 'tw-qr-tag', 'data-tw': 'qr-tag', text: REALMODE ? '' : 'DEMO · not scannable', hidden: REALMODE })]),
           h('div', { class: 'tw-addr-full', 'data-tw': 'recv-addr', 'data-net': sel, text: a }), h('div', { class: 'tw-gap' }),
           h('button', { type: 'button', class: 'tw-btn is-main is-wide', 'data-tw': 'recv-copy', onclick: function () { copy(a, (nx ? nm + ' address' : 'Address')); } }, [icon('copy'), h('span', { text: 'Copy ' + (nx ? nm + ' address' : 'address') })]),
-          !nx && canFaucet() ? h('div', { class: 'tw-gap' }) : null,
-          !nx && canFaucet() ? h('button', { type: 'button', class: 'tw-btn is-wide', 'data-tw': 'recv-faucet', onclick: function () { faucetSheet(S.chain !== 'all' ? S.chain : null); } }, [icon('drop'), h('span', { text: 'Get test ETH' })]) : null,
+          !nx && offerFaucet() ? h('div', { class: 'tw-gap' }) : null,
+          !nx && offerFaucet() ? h('button', { type: 'button', class: 'tw-btn is-wide', 'data-tw': 'recv-faucet', onclick: function () { faucetSheet(S.chain !== 'all' ? S.chain : null); } }, [icon('drop'), h('span', { text: 'Get test ETH' })]) : null,
           nx ? h('div', { class: 'tw-note', role: 'note', 'data-tw': 'recv-note', style: 'margin-top:12px', text: RECV_NOTE[sel] || '' }) : null,
           h('p', { class: 'tw-nfa', text: REALMODE ? (nx ? 'Mainnet · real funds. Send only ' + nm + ' coins to this address: coins from another network are lost.' : 'EVM networks only. Coins sent on any other network will not appear here.') : 'Sample address made by the demo. Do not send real funds to it.' })].filter(Boolean));
       }
@@ -4366,13 +4369,13 @@
       var title = 'Balances' + (v.chain ? ' · ' + chainName(v.chain) : ' · all networks');
       if (!S.bal) return vwrap('show_balances', 'drop', title, [S.balErr ? vnote(S.balErr) : skel(2)]);
       var rows = S.bal.assets.filter(function (x) { return (!v.chain || x.chain === v.chain) && x.balance > 0; }).sort(function (a, b) { return (b.usd || 0) - (a.usd || 0); });
-      if (!rows.length) return vwrap('show_balances', 'drop', title, [vnote('No coins here yet. Use Receive or Get test ETH.', 'v-empty')], freshFoot(['bal']));
+      if (!rows.length) return vwrap('show_balances', 'drop', title, [vnote('No coins here yet. Receive shows your address.', 'v-empty')], freshFoot(['bal']));
       var tot = rows.reduce(function (s, x) { return s + (x.usd || 0); }, 0), mask = S.hideBal;
       var tr = rows.map(function (x) {
         return h('tr', { 'data-tw': 'v-bal-row', 'data-sym': x.symbol, 'data-chain': x.chain }, [h('td', {}, h('span', { class: 'tw-vcoin' }, [tcoin(x.symbol, x.chain, true), h('b', { text: x.symbol })])), h('td', { class: 'tw-muted', text: x.chainName || chainName(x.chain) }),
           h('td', { class: 'tw-mono is-num', text: mask ? '•••' : amt(x.balance) }), h('td', { class: 'tw-mono is-num', text: mask ? '•••' : x.usd ? usd(x.usd) : '—' })]);
       });
-      var foot = h('tr', { 'data-tw': 'v-total' }, [h('td', { colspan: '3', text: 'Total' + (REALMODE ? ' (USDC in USD; test ETH has no price)' : ' (demo prices)') }), h('td', { class: 'tw-mono is-num' }, h('b', { text: mask ? '•••' : usd(tot) }))]);
+      var foot = h('tr', { 'data-tw': 'v-total' }, [h('td', { colspan: '3', text: 'Total' + (REALMODE ? (rows.some(function (x) { return chainIsTest(x.chain); }) ? ' (test coins have no price)' : '') : ' (demo prices)') }), h('td', { class: 'tw-mono is-num' }, h('b', { text: mask ? '•••' : usd(tot) }))]);
       return vwrap('show_balances', 'drop', title, [scroller('Balances table', vtable([['Coin'], ['Network'], ['Amount', 'is-num'], ['USD', 'is-num']], tr, foot))], freshFoot(['bal']));
     }
     // ---- show_help: steps and buttons to the right screen ----
@@ -4445,7 +4448,7 @@
       OUTSIDE_HOURS: 'The request came outside the working hours you set.', NOT_ALLOWED: 'The network is not on its chart, or swaps are off for this agent.', UNKNOWN_ADDRESS: 'The recipient is not on the agent\'s allow-list.',
       TOKEN_NOT_ALLOWED: 'The coin is not on the swap list of this agent.', NO_SOURCE: 'The agent gave no price source, and this agent must give one.', NO_QUOTE: 'The test pool gave no quote for this pair and amount.',
       PER_TX_LIMIT: 'One payment was above the per-payment limit.', LINE_REACHED: 'The payment would cross the daily line, so it was refused whole.', WEEK_LINE_REACHED: 'The payment would cross the week line, so it was refused whole.',
-      MONTH_LINE_REACHED: 'The payment would cross the month line, so it was refused whole.', NEEDS_APPROVAL: 'It is above the approval threshold and waits for you.', TIMED_OUT: 'Nobody answered in time, so it was not sent (the safe default).', FUNDS: 'All rails passed, but the wallet had not enough USDC or test ETH for the fee.' };
+      MONTH_LINE_REACHED: 'The payment would cross the month line, so it was refused whole.', NEEDS_APPROVAL: 'It is above the approval threshold and waits for you.', TIMED_OUT: 'Nobody answered in time, so it was not sent (the safe default).', FUNDS: 'All rails passed, but the wallet had not enough USDC or coins for the network fee.' };
     var RAIL_OF = { COOLDOWN: 'switch', DRAWDOWN_STOP: 'switch', PAIR_NOT_ALLOWED: 'chart', SLIPPAGE_LIMIT: 'sounding', PRICE_DEVIATION: 'sounding', NO_REF_PRICE: 'sounding', TRADE_VOLUME_REACHED: 'buoy', POSITION_LIMIT: 'buoy', KILLED: 'switch', EXPIRED: 'switch', PAUSED: 'switch', OUTSIDE_HOURS: 'switch', NOT_ALLOWED: 'chart', UNKNOWN_ADDRESS: 'chart', TOKEN_NOT_ALLOWED: 'chart', NO_SOURCE: 'sounding', NO_QUOTE: 'sounding', PER_TX_LIMIT: 'buoy', LINE_REACHED: 'buoy', WEEK_LINE_REACHED: 'buoy', MONTH_LINE_REACHED: 'buoy', NEEDS_APPROVAL: 'lighthouse', TIMED_OUT: 'lighthouse', FUNDS: 'funds' };
     function ruleNow(a, code) {
       switch (code) {
@@ -4489,7 +4492,6 @@
     function chatAskLocal(text) { if (typeof S.chatSay === 'function') S.chatSay(text); else go('chat'); }
     function openSite() { if (typeof HOST.connectSite === 'function') connectSiteSheet(); else go('sites'); }
     function noAgentsYet() { return !!S.agents && !S.agents.some(function (a) { return !a.killed; }); }
-    function onTestView() { return S.chain === 'all' ? !hasMainFunds() : chainIsTest(S.chain); }
     // shortcut buttons by id (the same list as ACTION_IDS in src/chat/local.js); unavailable ones are skipped
     // v8: chain (from show_actions.chain) opens Receive / Send / Swap on that network (Receive on Solana etc.); unknown or dead network = the current one
     function gAct(id, main, key, chain) {

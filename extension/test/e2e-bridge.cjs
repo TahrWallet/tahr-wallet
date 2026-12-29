@@ -9,6 +9,8 @@ let pass = 0; const bad = [], ok = (n, c, x) => { if (c) pass++; else { bad.push
   const text = s => p.innerText(s), wide = async n => { for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 800 }); await p.waitForTimeout(80); const o = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(n + ' no sideways scroll at ' + w, o <= 0, String(o)); } };
   try {
     await p.goto(url); await p.click(T('onb-skip')); await p.click('button:text-is("Open the wallet")'); await p.waitForSelector(T('act-swap')); await p.waitForTimeout(700); await p.click(T('act-swap'));
+    ok('an empty choice opens on a mainnet with coins or the first mainnet, not on a test network', !/Sepolia/.test(await text(T('net-network'))), await text(T('net-network')));
+    await p.click(T('net-network')); await p.click(T('net-sheet') + ' [data-id=base-sepolia]'); await p.waitForTimeout(300);
     ok('both sides of the swap have a network', /From: Base Sepolia/.test(await text(T('net-network'))) && /To: Base Sepolia/.test(await text(T('net-to')))); await shot('1-same');
     await p.click(T('net-to')); await p.click(T('net-sheet') + ' [data-id=sepolia]'); await p.waitForTimeout(300);
     ok('To changes, From stays', /Base Sepolia/.test(await text(T('net-network'))) && /To: Sepolia/.test(await text(T('net-to'))));
