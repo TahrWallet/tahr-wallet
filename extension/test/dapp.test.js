@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseTransaction, recoverMessageAddress, recoverTypedDataAddress, encodeFunctionData, erc20Abi, parseEther, parseAbi, stringToHex } from 'viem';
 import { createEngine } from '../src/core/engine.js';
 import { TOKENS } from '../src/core/chains.js';
-import { readMessage, cleanMessage, cleanTx } from '../src/core/dapp.js';
+import { readMessage, cleanMessage, cleanTx, readSim } from '../src/core/dapp.js';
 
 const PHRASE = 'test test test test test test test test test test test junk', ADDR = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', PW = 'correct horse 1';
 const SITE = 'https://app.example', EVIL = 'https://evil.example', PEER = '0x' + 'ab'.repeat(20), MAX = 2n ** 256n - 1n;
@@ -19,7 +19,7 @@ async function setup() {
     getTransactionCount: async () => net.sent.length, getTransaction: async () => { throw Object.assign(new Error('could not be found'), { name: 'TransactionNotFoundError' }); },
     sendRawTransaction: async ({ serializedTransaction }) => { net.sent.push({ chain: c.id, tx: parseTransaction(serializedTransaction) }); return '0x' + String(net.sent.length).padStart(64, '0'); },
     waitForTransactionReceipt: async () => ({ status: 'success' }), getTransactionReceipt: async () => ({ status: 'success' }),
-    request: async r => { net.reads.push([c.id, r.method]); return '0x10'; } });
+    request: async r => { net.reads.push([c.id, r.method]); return r.method === 'eth_simulateV1' ? net.sim : '0x10'; } });
   const store = mem(), session = mem(), mk = () => createEngine({ store, session, rpc, now: () => t, kdfIterations: 1000 }), E = mk();
   assert.ok((await E.importVault(PHRASE, PW)).ok);
   const ev = []; E.on('dapp', d => ev.push(d));
@@ -120,4 +120,25 @@ test('closed page, disconnect, timeout and wipe drop the requests; the limit hol
   await E.allowDapp(SITE); p = ask('t'); await soon(); add(11 * 60000); assert.equal((await E.listDappRequests()).length, 0); assert.equal((await p).error.code, 4001);
   const E2 = mk(); await E2.ready; assert.equal((await E2.listDapps())[0].origin, SITE, 'connection survives a restart');
   await E.unlock(PW); p = ask('w'); await soon(); await E.eraseWallet('ERASE'); assert.ok((await p).error); assert.equal((await E.listDapps()).length, 0); assert.ok(!store.m.has('tm.dapps'));
+});
+
+const MOVE = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', pad = a => '0x' + a.slice(2).toLowerCase().padStart(64, '0'), num = n => '0x' + n.toString(16).padStart(64, '0');
+const mv = (address, from, to, n) => ({ address, topics: [MOVE, pad(from), pad(to)], data: num(n) }), simOf = (logs, status = '0x1') => [{ calls: [{ status, logs }] }], COIN = '0x' + 'e'.repeat(40);
+
+test('preview: net movement per token, only of this account; broken answers give no preview', () => {
+  const t1 = '0x' + '11'.repeat(20), t2 = '0x' + '22'.repeat(20);
+  assert.deepEqual(readSim(simOf([mv(COIN, ADDR, PEER, 10n), mv(COIN, PEER, ADDR, 4n), mv(t1, PEER, ADDR, 7n), mv(t2, PEER, t1, 9n), mv(t2, ADDR, ADDR, 5n)]), ADDR), { pay: [{ token: null, amount: 6n }], get: [{ token: t1, amount: 7n }] });
+  assert.deepEqual(readSim(simOf([{ address: t1, topics: [MOVE, pad(ADDR), pad(PEER), num(5n)], data: '0x' }]), ADDR), { pay: [{ token: t1, items: 1 }], get: [] });
+  for (const bad of [null, '0x10', [], [{}], simOf([], '0x0'), [{ calls: [{ status: '0x1' }] }]]) assert.equal(readSim(bad, ADDR), null);
+  assert.deepEqual(readSim(simOf([null, {}, { address: 'x', topics: [MOVE] }, { address: t1, topics: [MOVE, '0x1', pad(ADDR)], data: 'zz' }]), ADDR), { pay: [], get: [] });
+});
+
+test('preview in the review: known and unknown tokens, nothing back, and no preview without the node', async () => {
+  const { E, net } = await setup(); await E.allowDapp(SITE); const USDC = TOKENS.ethereum.find(x => x.symbol === 'USDC').address, FAKE = '0x' + '33'.repeat(20);
+  const look = async sim => { net.sim = sim; const p = E.dappRequest(SITE, 'eth_sendTransaction', [{ from: ADDR, to: PEER, value: '0x2386f26fc10000', data: '0xdeadbeef' }]), q = await first(E), r = await E.reviewDapp(q.id); await E.rejectDapp(q.id); await p; return r; };
+  let r = await look(simOf([mv(COIN, ADDR, PEER, 10n ** 16n), mv(USDC, PEER, ADDR, 15560567n)]));
+  assert.deepEqual([r.preview.pay[0].amount, r.preview.pay[0].symbol, r.preview.get[0].amount, r.preview.get[0].symbol, r.preview.get[0].known], ['0.01', 'ETH', '15.560567', 'USDC', true]); assert.match(r.warnings.join(), /can differ/);
+  r = await look(simOf([mv(COIN, ADDR, PEER, 10n ** 16n), mv(FAKE, PEER, ADDR, 1000000n)])); assert.equal(r.preview.get[0].known, false); assert.match(r.warnings.join(), /not on the list/);
+  r = await look(simOf([mv(COIN, ADDR, PEER, 10n ** 16n)])); assert.match(r.warnings.join(), /Nothing comes back/);
+  r = await look(undefined); assert.equal(r.ok, true); assert.equal(r.preview, undefined); assert.match(r.warnings.join(), /cannot read/); assert.equal(net.sent.length, 0);
 });

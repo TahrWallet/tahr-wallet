@@ -27,7 +27,7 @@ Events: `connect`, `accountsChanged`, `chainChanged`.
 ## What the owner sees
 
 - The domain, taken from Chrome and not from the page, the account and the network.
-- Known calls in words: a transfer, access to a token, access to a whole collection. An unknown call is shown as an unknown call.
+- Known calls in words: a transfer, access to a token, access to a whole collection. For any other contract call the node plays the transaction without sending it (`eth_simulateV1`) and the wallet shows what you pay and what you get. It is an estimate: the result can differ, and a contract can behave differently later. Avalanche, Sei and zkSync Era have no preview, there the call is shown as unknown.
 - Warnings for unlimited access, permits, a sign-in for another domain, hidden characters and unreadable messages.
 - The fee computed by the wallet. Gas, fee and nonce values from the site are ignored.
 

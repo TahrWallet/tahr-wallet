@@ -53,6 +53,29 @@ export function readCall(tx) {
   return { kind: 'call', to: tx.to, value: tx.value, selector: tx.data.slice(0, 10) };
 }
 
+// eth_simulateV1 answer -> what leaves and what reaches the account, net per token. null = the node gave no usable answer.
+// Logs are written by contracts, so a token is identified by its address only; the caller marks tokens Tahr does not know.
+const T_MOVE = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', T_ONE = '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62', T_MANY = '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb';
+const NATIVE = '0x' + 'e'.repeat(40);
+export function readSim(res, me) {
+  const call = Array.isArray(res) && res[0] && Array.isArray(res[0].calls) ? res[0].calls[0] : null;
+  if (!call || call.status !== '0x1' || !Array.isArray(call.logs) || call.logs.length > 5000) return null;
+  const sum = new Map(), items = new Map(), who = me.toLowerCase(), at = t => typeof t === 'string' && t.length === 66 ? '0x' + t.slice(26).toLowerCase() : '';
+  const add = (m, k, v) => m.set(k, (m.get(k) || 0n) + v);
+  for (const l of call.logs) {
+    const t = l && Array.isArray(l.topics) ? l.topics : [], a = String(l && l.address).toLowerCase();
+    if (!isAddress(a, { strict: false })) continue;
+    const nft = t[0] === T_ONE || t[0] === T_MANY, from = at(t[nft ? 2 : 1]), to = at(t[nft ? 3 : 2]);
+    if (!nft && t[0] !== T_MOVE) continue;
+    if ((from !== who && to !== who) || from === to) continue;
+    const sign = to === who ? 1n : -1n;
+    if (nft || t.length === 4) add(items, a, sign);                          // NFTs: only the fact, not a price
+    else if (t.length === 3 && /^0x[0-9a-f]{64}$/i.test(l.data)) add(sum, a, sign * BigInt(l.data));
+  }
+  const side = s => [...[...sum].filter(([, v]) => v * s > 0n).map(([a, v]) => ({ token: a === NATIVE ? null : a, amount: v * s })), ...[...items].filter(([, v]) => v * s > 0n).map(([a, v]) => ({ token: a, items: Number(v * s) }))];
+  return { pay: side(-1n), get: side(1n) };
+}
+
 // personal_sign: [message, address] (some sites swap the two)
 export function cleanMessage(params, from) {
   if (!Array.isArray(params) || params.length < 2) return dErr(-32602, 'personal_sign needs a message and an address.');

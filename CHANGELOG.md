@@ -2,7 +2,15 @@
 
 Versions follow [semantic versioning](https://semver.org). The zip of each version is on the [Releases](https://github.com/TahrWallet/tahr-wallet/releases) page.
 
-## Unreleased
+## 0.5.1 (2026-12-29)
+
+### Added
+- Preview of a contract call from a site: what you pay and what you get, as the network expects it right now. Tokens Tahr does not know are marked. Not available on Avalanche, Sei and zkSync Era, where public nodes do not support it.
+- A note when nothing comes back to the account in a transaction.
+- A test that sends real contract calls on a local fork of Base: `extension/test/e2e-dapp-fork.cjs`.
+
+### Changed
+- viem 2.58.16.
 
 ### Fixed
 - The install picture no longer names an old version of the zip.

@@ -1596,7 +1596,15 @@
           if (r.kind === 'approve') rows.push(['Amount', r.amount === 'unlimited' ? 'Unlimited' : r.amount + ' ' + tk, 'dreq-amount']);
           if (r.spender) rows.push(['Who gets access', full(r.spender), 'dreq-spender']);
           if (r.kind === 'send' || r.kind === 'transfer' || r.kind === 'transferFrom') rows.push(['To', full(r.to), 'dreq-to']);
-          if (r.kind !== 'send' && Number(r.value) > 0) rows.push(['You also pay', amt(r.value) + ' ' + r.symbol, 'dreq-value']);
+          if (r.preview) {
+            var side = function (l) { return h('span', {}, l.map(function (x) { return h('span', { class: 'tw-dq-mv' }, [x.items ? x.items + (x.items === 1 ? ' item of ' : ' items of ') + (x.symbol || short(x.token)) : (x.amount == null ? 'some' : amt(x.amount)) + ' ' + (x.symbol || short(x.token)), x.known ? null : h('span', { class: 'tw-dq-unk', text: 'unknown token ' + short(x.token) })]); })); };
+            if (r.preview.pay.length) rows.push(['You pay', side(r.preview.pay), 'dreq-pay']);
+            if (r.preview.get.length) rows.push(['You get about', side(r.preview.get), 'dreq-get']);
+            if (!r.preview.pay.length && !r.preview.get.length) rows.push(['Your coins', 'No change', 'dreq-same']);
+            if (r.preview.more) rows.push(['And', r.preview.more + ' more tokens']);
+          }
+          var paid = r.preview && r.preview.pay.filter(function (x) { return !x.token; })[0];
+          if (r.kind !== 'send' && Number(r.value) > 0 && !(paid && Number(paid.amount) >= Number(r.value))) rows.push(['You also pay', amt(r.value) + ' ' + r.symbol, 'dreq-value']);
           if (r.token) rows.push(['Token contract', full(r.token.address)]);
           if (r.contract && (!r.token || r.contract.toLowerCase() !== r.token.address.toLowerCase())) rows.push(['Contract', full(r.contract)]);
           if (r.app) rows.push(['App says it is', r.app]);

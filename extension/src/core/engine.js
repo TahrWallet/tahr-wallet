@@ -30,7 +30,7 @@ import { PATHS as NX_PATHS } from './nonevm/derive.js';
 import { toUnits, fromUnits } from './nonevm/bytes.js';
 import { parseRequired, payable, authorizationFor, paymentHeader, hostOf, cleanApis } from './x402.js';
 import { BRIDGE, BRIDGE_TTL, quoteUrl, statusUrl, checkQuote, readStatus } from './bridge.js';
-import { DAPP_MAX, DAPP_PENDING_MAX, DAPP_REQ_TTL, DAPP_REVIEW_TTL, DAPP_READS, dErr, cleanTx, readCall, isUnlimited, cleanMessage, readMessage, cleanTyped, readTyped } from './dapp.js';
+import { DAPP_MAX, DAPP_PENDING_MAX, DAPP_REQ_TTL, DAPP_REVIEW_TTL, DAPP_READS, dErr, cleanTx, readCall, readSim, isUnlimited, cleanMessage, readMessage, cleanTyped, readTyped } from './dapp.js';
 import { snapOf, cleanSnap, diffSnap, mergeSnap, ownTouch, OWN_WINDOW_MS, SNAP_ACCOUNTS_MAX } from './incoming.js';
 import { TRADE_DEFAULTS, TRADE_FIELDS, TRADE_TEMPLATES, cleanTradeFields, pairAllowed, refuseWithoutRef, deviationPct, drawdownOf, cleanPlan, cleanOrder, planText, orderText, orderHit, nextAfter, everyText,
   ORDER_RETRY, APPROVE_TTL, FAILS_TO_PAUSE, HISTORY_MAX, fifoPnl, r2 as tr2 } from './trading.js';
@@ -186,9 +186,9 @@ export function makeFailover(c, o = {}) {
       try { j = await one(urls[i], body); } catch (e) { last = e; continue; }
       if (j && j.error) {                                               // rate limit and temporary node failure: try the next URL
         const m = String(j.error.message || ''), code = j.error.code;
-        if (code === -32005 || code === -32029 || LIMIT_RE.test(m) || (TRANSIENT_RE.test(m) && !FUNDS_RE.test(m) && !NONCE_RE.test(m))) { last = new Error(m || 'limit'); continue; }
+        if (code === -32005 || code === -32029 || LIMIT_RE.test(m) || (TRANSIENT_RE.test(m) && !FUNDS_RE.test(m) && !NONCE_RE.test(m)) || method === 'eth_simulateV1') { last = new Error(m || 'limit'); continue; }
       }
-      if (i !== st.active) { st.active = i; st.at = clock(); st.switches++; if (o.onSwitch) o.onSwitch(c.id, i); }
+      if (i !== st.active && method !== 'eth_simulateV1') { st.active = i; st.at = clock(); st.switches++; if (o.onSwitch) o.onSwitch(c.id, i); }
       if (j && j.error) {
         if (k > 0 && method === 'eth_sendRawTransaction' && KNOWN_RE.test(String(j.error.message))) return keccak256(params[0]);
         throw Object.assign(new Error(j.error.message || 'RPC error'), { code: j.error.code, data: j.error.data, ...(k > 0 && method === 'eth_sendRawTransaction' ? { sentElsewhere: true } : {}) });
@@ -1781,9 +1781,13 @@ export function createEngine(opts = {}) {
         }
         if (r.kind === 'approve') { if (r.amount > 0n) out.warnings.push(isUnlimited(r.amount) ? 'Unlimited access: this contract can take all your ' + (t.symbol || 'tokens') + ' at any time, now and later, without asking.' : 'This contract can take up to this amount later, without asking again.'); out.danger = isUnlimited(r.amount); }
         if (r.kind === 'approveAll') { out.on = r.on; if (r.on) { out.danger = true; out.warnings.push('Full access to every item of this collection you own, now and later. Fake sites ask for exactly this.'); } }
-        if (r.kind === 'call') out.warnings.push('Tahr cannot read what this contract call does. Confirm it only on a site you trust.');
         try {
-          const x = await quoteDapp(c, w.address, q.tx); q.review = { id: out.reviewId, at: now(), q: x.q };
+          const [x, sim] = await Promise.all([quoteDapp(c, w.address, q.tx), r.kind === 'call' ? simDapp(c, w.address, q.tx) : null]);
+          if (r.kind === 'call') {
+            if (sim && !x.error) { out.preview = sim; if (sim.pay.length && !sim.get.length) out.warnings.push('Nothing comes back to this account in this transaction.'); if ([...sim.pay, ...sim.get].some(y => !y.known)) out.warnings.push('A token here is not on the list Tahr checks. Its name is what the token says about itself.'); }
+            out.warnings.push(sim && !x.error ? 'This is what the network expects right now. The result can differ. Confirm it only on a site you trust.' : 'Tahr cannot read what this contract call does. Confirm it only on a site you trust.');
+          }
+          q.review = { id: out.reviewId, at: now(), q: x.q };
           out.fee = formatUnits(x.q.feeWei, 18); if (x.error) out.errors.push(x.error);
         } catch (e) { return err('RPC', 'The network did not answer. Nothing was signed.'); }
       }
@@ -1974,6 +1978,19 @@ export function createEngine(opts = {}) {
     const feeWei = gas * fees.maxFeePerGas + l1;
     if (!error && tx.value + feeWei > bal) error = 'Not enough ' + coinWord(c) + ' on ' + c.name + ' for the amount and the network fee.';
     return { error, q: { tx, gas, gasPrice: fees.gasPrice, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas, feeWei } };
+  }
+  // the network plays the transaction without sending it. Only a hint for the owner: no answer in time = no preview, the review goes on.
+  async function simDapp(c, from, tx) {
+    let t; const late = new Promise(r => { t = setTimeout(() => r(null), 5000); });
+    try {
+      const s = readSim(await Promise.race([late, rpcFor(c).request({ method: 'eth_simulateV1', params: [{ blockStateCalls: [{ calls: [{ from, to: tx.to, value: '0x' + tx.value.toString(16), ...(tx.data ? { input: tx.data } : {}) }] }], traceTransfers: true, validation: false }, 'latest'] })]), from);
+      if (!s) return null;
+      const row = async x => {
+        if (!x.token) return { token: null, symbol: c.symbol, known: true, amount: formatUnits(x.amount, 18) };
+        const k = await tokenMeta(c, x.token); return { token: x.token, symbol: k.symbol, known: k.known, ...(x.items ? { items: x.items } : { amount: k.decimals != null ? formatUnits(x.amount, k.decimals) : null }) };
+      };
+      return { pay: await Promise.all(s.pay.slice(0, 6).map(row)), get: await Promise.all(s.get.slice(0, 6).map(row)), more: Math.max(0, s.pay.length - 6) + Math.max(0, s.get.length - 6) };
+    } catch (e) { return null; } finally { clearTimeout(t); }
   }
   function okOrigin(o) {
     try { const u = new URL(String(o)); if (u.origin !== String(o)) return null;
