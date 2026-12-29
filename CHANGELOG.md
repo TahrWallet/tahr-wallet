@@ -1,0 +1,29 @@
+# Changelog
+
+Versions follow [semantic versioning](https://semver.org). The zip of each version is on the [Releases](https://github.com/TahrWallet/tahr-wallet/releases) page.
+
+## Unreleased
+
+### Fixed
+- The install picture no longer names an old version of the zip.
+
+## 0.5.0 (2026-12-28)
+
+### Added
+- A row above the menu with the icon and domain of the open site and a Connect button.
+- An Ethereum provider for web3 sites (EIP-1193, announced by EIP-6963). It exists only on sites the owner connected.
+- Review of every signature and transaction a site asks for: known calls in words, the fee, the account and the network.
+- Warnings for unlimited token access, permits, sign-in messages for another domain, hidden characters and unreadable messages.
+- Manage: change the account or network for a site, or disconnect it.
+- Optional permissions `tabs` and `favicon`, asked for only when the owner turns the row on.
+- [docs/WEB3-SITES.md](docs/WEB3-SITES.md).
+
+## 0.4.1 (2026-12-28)
+
+First public version.
+
+- Self-custody wallet for 19 networks from one recovery phrase.
+- Five checks before every agent payment: on/off, allowed list, price check, spending limits, owner approval.
+- Swaps inside 7 networks and between 13.
+- Plans, orders and a journal for every agent.
+- `window.tahr`: the API for connecting your own agent.

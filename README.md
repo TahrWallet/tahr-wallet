@@ -132,6 +132,8 @@ The development build has a button that skips the recovery phrase; the release d
 | [`server/chat-proxy`](server/chat-proxy) | optional assistant server |
 | [`docs`](docs) | [limits](docs/RAILS.md), [plans and orders](docs/TRADING.md), [networks](docs/NETWORKS.md), [web3 sites](docs/WEB3-SITES.md), [security model](docs/SECURITY-MODEL.md) |
 
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 [MIT](LICENSE) for the code. The Tahr name and the goat logo are not covered by it. Network and token logos belong to their owners; sources are in `extension/static/logos/SOURCES.md`.
