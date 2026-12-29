@@ -2,6 +2,18 @@
 
 Versions follow [semantic versioning](https://semver.org). The zip of each version is on the [Releases](https://github.com/TahrWallet/tahr-wallet/releases) page.
 
+## 0.6.0 (2026-12-29)
+
+### Added
+- Menu, Token access: which contracts may take your tokens, how much, and a Revoke button with the network fee shown first.
+- The list covers 17 networks: the tokens Tahr lists against well-known contracts, everything approved in Tahr, and any contract address you add. Access given in another wallet to a little-known contract is not found until you add its address, and the screen says so.
+- A network that did not answer in full is named on the screen, so a missing answer is never shown as "no access".
+- Support email in Menu, Support.
+- `extension/tools/check-spenders.mjs` checks the built-in contract list on chain.
+
+### Changed
+- The local fork test can run in two halves side by side.
+
 ## 0.5.1 (2026-12-29)
 
 ### Added

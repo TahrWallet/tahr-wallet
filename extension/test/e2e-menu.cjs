@@ -34,7 +34,7 @@ let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else fail++; co
     // ---------- menu ----------
     await p.click('[aria-label=Settings]'); await p.waitForSelector('[data-tw=menu]');
     const rows = await p.$$eval('.tw-mrow', r => r.map(x => x.dataset.tw));
-    ok('menu (side panel): Open full screen and Switch to popup are offered', rows.join() === 'menu-notifications,menu-full,menu-popup,menu-contacts,menu-sites,menu-phone,menu-networks,menu-settings,menu-support,menu-about,menu-stop-all,lock', rows);
+    ok('menu (side panel): Open full screen and Switch to popup are offered', rows.join() === 'menu-notifications,menu-full,menu-popup,menu-contacts,menu-sites,menu-access,menu-phone,menu-networks,menu-settings,menu-support,menu-about,menu-stop-all,lock', rows);
     ok('about row shows the manifest version', (await p.textContent('[data-tw=menu-about]')).includes('Version ' + require('../package.json').version));
     const [tab] = await Promise.all([ctx.waitForEvent('page', { timeout: 10000 }), p.click('[data-tw=menu-full]')]);
     await tab.waitForLoadState(); ok('Open full screen: a tab with the wallet (mode=tab)', /sidepanel\.html\?mode=tab$/.test(tab.url()), tab.url());
@@ -82,7 +82,7 @@ let pass = 0, fail = 0; const ok = (n, c, d) => { if (c) pass++; else fail++; co
     ok('Networks: each live network (21: 17 EVM + Bitcoin, Solana, Tron, Stellar) shows the main and the backup node, one marked active', rpcs.length === 21 && rpcs.some(r => r.urls.includes('https://blockstream.info/api')) && rpcs.every(r => r.urls.length === 2 && r.act.filter(a => a === 'true').length === 1) && rpcs.some(r => r.urls.includes('https://base-sepolia-rpc.publicnode.com')) && rpcs.some(r => r.urls.includes('https://sepolia.gateway.tenderly.co')), rpcs);
     await p.keyboard.press('Escape'); await p.waitForSelector('[data-tw=menu]');
     await p.click('[data-tw=menu-support]'); await p.waitForSelector('[data-tw=support-x]');
-    ok('Support: X and Telegram of Tahr, no email', (await p.getAttribute('[data-tw=support-x]', 'href')) === 'https://x.com/tahrwallet' && (await p.getAttribute('[data-tw=support-tg]', 'href')) === 'https://t.me/tahrink' && (await p.locator('[data-tw=support-mail]').count()) === 0);
+    ok('Support: email, X and Telegram of Tahr', (await p.getAttribute('[data-tw=support-x]', 'href')) === 'https://x.com/tahrwallet' && (await p.getAttribute('[data-tw=support-tg]', 'href')) === 'https://t.me/tahrink' && (await p.getAttribute('[data-tw=support-mail]', 'href')) === 'mailto:support@tahr.ink');
     await p.keyboard.press('Escape'); await p.waitForSelector('[data-tw=menu]');
     await p.click('[data-tw=menu-settings]'); await p.waitForSelector('[data-tw=autolock-15]');
     ok('Settings kept: auto-lock, recovery phrase, remove wallet', (await p.locator('text=Show recovery phrase').count()) === 1 && (await p.locator('text=Remove wallet from this browser').count()) === 1);

@@ -1,13 +1,14 @@
 // Money requests from a web3 site on a LOCAL FORK of Base: real contracts, invented coins, nothing leaves this computer.
 // ANVIL=<path to anvil> NODE_PATH=<playwright> node test/e2e-dapp-fork.cjs   (needs a dev build)
+// PART=send or PART=access runs one half; the halves use different ports and can run side by side.
 const { chromium } = require('playwright'), http = require('http'), path = require('path'), os = require('os'), fs = require('fs'), { spawn } = require('child_process');
-const DIST = path.resolve(__dirname, '../dist'), PHRASE = 'test test test test test test test test test test test junk', ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', TO = '0x00000000000000000000000000000000000A11cE', PW = 'correct horse 1', RPC = 'http://127.0.0.1:8547', OUT = process.env.SHOTS || '';
+const DIST = path.resolve(__dirname, '../dist'), PHRASE = 'test test test test test test test test test test test junk', ME = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266', TO = '0x00000000000000000000000000000000000A11cE', PW = 'correct horse 1', PART = process.env.PART || '', PORT = PART === 'access' ? '8548' : '8547', RPC = 'http://127.0.0.1:' + PORT, OUT = process.env.SHOTS || '';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', WETH = '0x4200000000000000000000000000000000000006', ROUTER = '0x2626664c2603336E57B271c5C0b26F421741e481';
 const w = x => BigInt(x).toString(16).padStart(64, '0'), rpc = async (method, params = []) => { const j = await (await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (j.error) throw new Error(method + ': ' + j.error.message); return j.result; };
 const bal = async a => BigInt(await rpc('eth_call', [{ to: USDC, data: '0x70a08231' + w(a) }, 'latest'])), swap = min => '0x04e45aaf' + w(WETH) + w(USDC) + w(500) + w(ME) + w(10n ** 16n) + w(min) + w(0);
 let bad = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' :: ' + String(JSON.stringify(x, (k, v) => typeof v === 'bigint' ? String(v) : v)).slice(0, 500))); if (!c) bad++; };
 (async () => {
-  const an = spawn(process.env.ANVIL || 'anvil', ['--fork-url', process.env.FORK || 'https://mainnet.base.org', '--port', '8547', '--chain-id', '8453', '--silent'], { stdio: 'ignore' }); let ctx, srv;
+  const an = spawn(process.env.ANVIL || 'anvil', ['--fork-url', process.env.FORK || 'https://mainnet.base.org', '--port', PORT, '--chain-id', '8453', '--silent'], { stdio: 'ignore' }); let ctx, srv;
   try {
     for (let i = 0; ; i++) { try { await rpc('eth_chainId'); break; } catch (e) { if (i > 40) throw new Error('anvil did not start'); await new Promise(r => setTimeout(r, 500)); } }
     await rpc('anvil_setCode', [ME, '0x']); await rpc('anvil_setBalance', [ME, '0x' + (10n ** 18n).toString(16)]);
@@ -19,17 +20,35 @@ let bad = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n +
     await P.click('button:text-is("I have a recovery phrase")'); await P.fill('textarea', PHRASE); const pw = P.locator('input[type=password]'); await pw.nth(0).fill(PW); await pw.nth(1).fill(PW); await P.click('button:text-is("Import")'); await P.waitForSelector('.tw-acts', { timeout: 30000 });
     const page = await ctx.newPage(); await page.goto('http://127.0.0.1:' + srv.address().port); await P.waitForSelector('[data-tw=sitebar][data-state=off]'); await P.click('[data-tw=site-link]'); await P.click('[data-tw=dapp-ok]'); await P.waitForSelector('[data-tw=sitebar][data-state=on]'); await page.waitForFunction(() => window.ethereum);
     await page.evaluate(() => ask('wallet_switchEthereumChain', [{ chainId: '0x2105' }]));
+    const shot = async n => { if (OUT) { await P.waitForTimeout(350); await P.screenshot({ path: path.join(OUT, 'fork-' + n + '.png') }); } };
     const send = async (name, tx, re) => { const a = page.evaluate(t => ask('eth_sendTransaction', [t]), { from: ME, ...tx }); await P.waitForSelector('[data-tw=dreq-head]', { timeout: 20000 }); await P.waitForFunction(() => { const b = document.querySelector('[data-tw=dreq-yes]'); return b && !b.disabled; }, null, { timeout: 10000 }).catch(() => {}); const text = await P.textContent('[data-tw=dreq]'); ok(name + ': shown in words', re.test(text), text); if (OUT) await P.screenshot({ path: path.join(OUT, 'fork-' + name.replace(/\W+/g, '-') + '.png') }); return { a, text }; };
     const yes = async (name, x) => { if (await P.isDisabled('[data-tw=dreq-yes]')) { ok(name + ': can be confirmed', false, x.text); await P.click('[data-tw=dreq-no]'); return null; } await P.click('[data-tw=dreq-yes]'); const { r, m } = await x.a; ok(name + ': the site gets a hash', /^0x[0-9a-f]{64}$/.test(r || ''), m); if (!r) return null; let rc = null; for (let i = 0; i < 20 && !rc; i++) { rc = (await page.evaluate(h => ask('eth_getTransactionReceipt', [h]), r)).r; if (!rc) await page.waitForTimeout(400); } ok(name + ': in a block, success', rc && rc.status === '0x1', rc); await P.waitForSelector('[data-tw=dreq-sheet]', { state: 'detached' }); return rc; };
-    let x = await send('send ETH', { to: TO, value: '0x2386f26fc10000' }, /0\.01/); await yes('send ETH', x); ok('the recipient has 0.01 ETH', BigInt(await rpc('eth_getBalance', [TO, 'latest'])) >= 10n ** 16n);
+    let x;
+    if (PART !== 'access') {
+    x = await send('send ETH', { to: TO, value: '0x2386f26fc10000' }, /0\.01/); await yes('send ETH', x); ok('the recipient has 0.01 ETH', BigInt(await rpc('eth_getBalance', [TO, 'latest'])) >= 10n ** 16n);
     x = await send('swap on Uniswap', { to: ROUTER, value: '0x2386f26fc10000', data: swap(1) }, /You pay0\.01 ETH.*You get about1\d\.\d+ USDC/); await yes('swap on Uniswap', x); const got = await bal(ME); ok('USDC arrived from the pool: ' + Number(got) / 1e6, got > 0n);
     x = await send('send USDC', { to: USDC, data: '0xa9059cbb' + w(TO) + w(1000000) }, /1(\.0+)? USDC|USDC/); const b0 = await bal(TO); await yes('send USDC', x); ok('exactly 1 USDC moved', await bal(TO) - b0 === 1000000n);
+    }
+    if (PART !== 'send') {
     x = await send('limited approval', { to: USDC, data: '0x095ea7b3' + w(ROUTER) + w(5000000) }, /Give access to your USDC/); ok('a limited approval is not called unlimited', !/Unlimited/.test(x.text), x.text); await yes('limited approval', x);
+    const allow = async sp => BigInt(await rpc('eth_call', [{ to: USDC, data: '0xdd62ed3e' + w(ME) + w(sp) }, 'latest'])), ODD = '0x' + 'c0de'.repeat(10);   // a contract Tahr has no name for
+    x = await send('unlimited approval', { to: USDC, data: '0x095ea7b3' + w(ODD) + 'f'.repeat(64) }, /Unlimited/); await yes('unlimited approval', x);
+    await P.click('[data-tw=open-menu]'); await P.click('[data-tw=menu-access]'); const full = async () => { for (let i = 0; i < 6; i++) { await P.waitForSelector('[data-tw=access-refresh]:not([disabled])', { timeout: 60000 }); if (!/Not fully checked:[^.]*Base/.test(await P.textContent('[data-tw=access-foot]'))) return; console.log('  Base asked again'); await P.click('[data-tw=access-refresh]'); } }; await full();
+    const rows = () => P.$$eval('[data-tw=access-row]', l => l.map(e => e.textContent).filter(t => /· Base/.test(t))), count = n => P.waitForFunction(k => [...document.querySelectorAll('[data-tw=access-row]')].filter(e => /· Base/.test(e.textContent)).length === k, n, { timeout: 45000 }); let R = await rows();
+    ok('Token access lists both approvals, the unlimited one first', R.length === 2 && /All your USDC/.test(R[0]) && /127\.0\.0\.1/.test(R[0]) && /Uniswap v3/.test(R[1]) && /Up to 5 USDC/.test(R[1]), R); await shot('access');
+    await P.click('[data-tw=access-row]:has-text("All your USDC"):has-text("127.0.0.1") >> [data-tw=access-revoke]'); await P.waitForSelector('[data-tw=rk-yes]:not([disabled])', { timeout: 15000 }); await shot('revoke'); await P.click('[data-tw=rk-yes]'); await count(1);
+    ok('Revoke: the network confirms zero access, the row is gone', await allow(ODD) === 0n); ok('the other approval is untouched', await allow(ROUTER) === 5000000n);
+    await rpc('anvil_impersonateAccount', [ME]); await rpc('eth_sendTransaction', [{ from: ME, to: USDC, data: '0x095ea7b3' + w('0x' + 'beef'.repeat(10)) + w(7000000) }]); await rpc('anvil_stopImpersonatingAccount', [ME]);
+    await P.fill('[data-tw=access-addr]', 'nope'); await P.click('[data-tw=access-add]'); await P.waitForFunction(() => /not a valid/.test(document.querySelector('[data-tw=access-hint]').textContent)); await P.fill('[data-tw=access-addr]', '0x' + 'beef'.repeat(10)); await P.click('[data-tw=access-add]');
+    await P.waitForTimeout(500); await full(); await count(2); ok('access given in another wallet is found by the contract address', /Up to 7 USDC/.test((await rows()).join())); const over = await P.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok('no sideways scroll', over <= 0, over);
+    }
+    if (PART !== 'access') {
     x = await send('swap that would fail', { to: ROUTER, value: '0x2386f26fc10000', data: swap(10n ** 15n) }, /./); ok('it cannot be confirmed', await P.isDisabled('[data-tw=dreq-yes]')); await P.click('[data-tw=dreq-no]'); ok('the site gets 4001', (await x.a).code === 4001);
     x = await send('more than the balance', { to: TO, value: '0x' + (5n * 10n ** 18n).toString(16) }, /./); ok('it cannot be confirmed (funds)', await P.isDisabled('[data-tw=dreq-yes]')); await P.click('[data-tw=dreq-no]'); await x.a;
     const two = page.evaluate(async t => Promise.all([ask('eth_sendTransaction', [t]), ask('eth_sendTransaction', [t])]), { from: ME, to: TO, value: '0x1' }); for (let i = 0; i < 2; i++) { await P.waitForSelector('[data-tw=dreq-yes]:not([disabled])', { timeout: 20000 }); await P.click('[data-tw=dreq-yes]'); await P.waitForTimeout(1500); if (!await P.$('[data-tw=dreq-sheet]') && i === 0) { const r = await P.$('[data-tw=site-review]'); if (r) await r.click(); } }
     const h = await Promise.race([two, page.waitForTimeout(8000).then(() => [])]); ok('two requests in a row: two different transactions', h.length === 2 && h[0].r && h[1].r && h[0].r !== h[1].r, h);
     await P.click('[data-tw=nav] >> text=/activity/i'); await P.waitForTimeout(1200); const act = await P.evaluate(() => document.body.innerText); ok('Activity lists them', /127\.0\.0\.1/.test(act), act.slice(0, 600)); if (OUT) await P.screenshot({ path: path.join(OUT, 'fork-activity.png') });
+    }
   } catch (e) { ok('run', false, e.message.slice(0, 400)); if (OUT && ctx) await ctx.pages()[1].screenshot({ path: path.join(OUT, 'fork-fail.png') }).catch(() => {}); }
   if (ctx) await ctx.close(); if (srv) srv.close(); an.kill(); console.log(bad ? bad + ' FAILED' : 'all ok'); process.exit(bad ? 1 : 0);
 })();

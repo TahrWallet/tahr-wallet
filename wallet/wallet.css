@@ -1784,3 +1784,5 @@ button.tw-li:hover { background: var(--tw-raise); }
 .tw-dq-warn.is-bad { background: var(--tw-bad-bg); border-color: var(--tw-bad); color: var(--tw-bad); }
 .tw-dq-mv { display: block; } .tw-dq-mv + .tw-dq-mv { margin-top: 4px; }
 .tw-dq-unk { display: block; font-size: 11.5px; color: var(--tw-bad); }
+.tw-acc-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.tw-acc-all { color: var(--tw-bad); }

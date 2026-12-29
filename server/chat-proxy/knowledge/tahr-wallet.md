@@ -160,7 +160,7 @@ In v1 agents pay only in USDC (the line in USD = the amount in USDC, 1:1).
 
 ## Contact and support
 
-- Tahr Wallet is on X (https://x.com/tahrwallet) and Telegram (https://t.me/tahrink); the site is https://tahr.ink. There is no support email or docs site yet. If asked, say so; never invent or guess another contact.
+- Tahr Wallet is on X (https://x.com/tahrwallet) and Telegram (https://t.me/tahrink); the site is https://tahr.ink. Support email: support@tahr.ink. There is no docs site yet. If asked, say so; never invent or guess another contact.
 - Tahr Wallet support will never ask for your recovery phrase, private key or password.
 
 ## FAQ

@@ -31,11 +31,13 @@ import { toUnits, fromUnits } from './nonevm/bytes.js';
 import { parseRequired, payable, authorizationFor, paymentHeader, hostOf, cleanApis } from './x402.js';
 import { BRIDGE, BRIDGE_TTL, quoteUrl, statusUrl, checkQuote, readStatus } from './bridge.js';
 import { DAPP_MAX, DAPP_PENDING_MAX, DAPP_REQ_TTL, DAPP_REVIEW_TTL, DAPP_READS, dErr, cleanTx, readCall, readSim, isUnlimited, cleanMessage, readMessage, cleanTyped, readTyped } from './dapp.js';
+import { spendersOn } from './spenders.js';
 import { snapOf, cleanSnap, diffSnap, mergeSnap, ownTouch, OWN_WINDOW_MS, SNAP_ACCOUNTS_MAX } from './incoming.js';
 import { TRADE_DEFAULTS, TRADE_FIELDS, TRADE_TEMPLATES, cleanTradeFields, pairAllowed, refuseWithoutRef, deviationPct, drawdownOf, cleanPlan, cleanOrder, planText, orderText, orderHit, nextAfter, everyText,
   ORDER_RETRY, APPROVE_TTL, FAILS_TO_PAUSE, HISTORY_MAX, fifoPnl, r2 as tr2 } from './trading.js';
 
 export const QUOTER_ABI = parseAbi(['function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96)) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)']);
+const GRANTS_MAX = 300, NFT_ABI = parseAbi(['function isApprovedForAll(address owner, address operator) view returns (bool)', 'function setApprovalForAll(address operator, bool approved)']);
 export const ROUTER_ABI = parseAbi(['function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256 amountOut)', 'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)', 'function unwrapWETH9(uint256 amountMinimum, address recipient) payable']);
 const ADDRESS_THIS = '0x0000000000000000000000000000000000000002';
 const GPO = '0x420000000000000000000000000000000000000F';                 // OP Stack GasPriceOracle (L1 data fee)
@@ -54,7 +56,7 @@ const NO_DEX_MSG = 'Quote unavailable · no swaps on this network yet.';
 const APPROVE_GAS = 60000n, SWAP_GAS = 220000n;                            // typical gas: router approval and swap (estimate before simulation)          // SwapRouter02: keep the output at the router (for unwrapWETH9)
 
 const K = { vault: 'tm.vault', accounts: 'tm.accounts', active: 'tm.active', agents: 'tm.agents', approvals: 'tm.approvals', receipts: 'tm.receipts', activity: 'tm.activity', autolock: 'tm.autolock', connects: 'tm.connects',
-  favorites: 'tm.favorites', lastSwap: 'tm.lastSwap', recent: 'tm.swapRecent', contacts: 'tm.contacts', backup: 'tm.backup', sites: 'tm.sites', dapps: 'tm.dapps', fails: 'tm.pwFails', prices: 'tm.priceHist', llama: 'tm.llamaPrices', plans: 'tm.plans', orders: 'tm.orders', leaseMark: 'tm.leaseMark', snaps: 'tm.balSnaps', inflight: 'tm.inflight', keyring: 'tm.keyring' };
+  favorites: 'tm.favorites', lastSwap: 'tm.lastSwap', recent: 'tm.swapRecent', contacts: 'tm.contacts', backup: 'tm.backup', sites: 'tm.sites', dapps: 'tm.dapps', grants: 'tm.grants', fails: 'tm.pwFails', prices: 'tm.priceHist', llama: 'tm.llamaPrices', plans: 'tm.plans', orders: 'tm.orders', leaseMark: 'tm.leaseMark', snaps: 'tm.balSnaps', inflight: 'tm.inflight', keyring: 'tm.keyring' };
 const ALIAS = { autolock: 'autolockMin', backup: 'backedUp', prices: 'priceHist', llama: 'llamaLast' };             // storage key -> field of S
 // wrong password: after FAILS_FREE errors in a row, a 30 s pause, then twice as long each time, at most 15 min.
 // The counter (not the password) lives in storage.local, so restarting the service worker or the panel does not reset it.
@@ -410,6 +412,7 @@ export function createEngine(opts = {}) {
       backedUp: o[K.backup] !== false,                                      // no flag (older wallet version) = no reminder
       sites: (Array.isArray(o[K.sites]) ? o[K.sites] : []).map(okOrigin).filter(Boolean),
       dapps: (Array.isArray(o[K.dapps]) ? o[K.dapps] : []).filter(d => d && okOrigin(d.origin) && typeof d.walletId === 'string' && typeof d.chain === 'string').slice(0, DAPP_MAX),
+      grants: (Array.isArray(o[K.grants]) ? o[K.grants] : []).filter(g => g && ADDR_RE.test(String(g.spender))).slice(0, GRANTS_MAX),
       priceHist: cleanPriceHist(o[K.prices]), llamaLast: cleanLlama(o[K.llama]),
       plans: Array.isArray(o[K.plans]) ? o[K.plans].filter(x => x && typeof x === 'object' && x.id && x.agentId) : [], orders: Array.isArray(o[K.orders]) ? o[K.orders].filter(x => x && typeof x === 'object' && x.id && x.agentId) : [],
       inflight: (Array.isArray(o[K.inflight]) ? o[K.inflight] : []).filter(r => r && typeof r === 'object' && typeof r.key === 'string' && typeof r.chain === 'string' && /^0x[0-9a-f]{64}$/i.test(String(r.hash)) && /^0x[0-9a-f]+$/i.test(String(r.raw)) && Number.isSafeInteger(r.nonce) && ADDR_RE.test(String(r.from))).slice(-50),
@@ -1073,8 +1076,8 @@ export function createEngine(opts = {}) {
     secret = { m, until: 0 }; derived.clear();
     const a0 = accountAt(0);
     S.accounts = [{ id: 'w1', name: 'Main', index: 0, address: a0.address, archived: false }];
-    S.active = 'w1'; S.keyring = null; S.agents = []; S.approvals = []; S.receipts = []; S.activity = []; S.connects = []; S.backedUp = backedUp; S.sites = []; S.dapps = []; S.plans = []; S.orders = []; S.inflight = [];
-    await save('vault', 'accounts', 'active', 'keyring', 'agents', 'approvals', 'receipts', 'activity', 'connects', 'backup', 'sites', 'dapps', 'plans', 'orders', 'inflight');
+    S.active = 'w1'; S.keyring = null; S.agents = []; S.approvals = []; S.receipts = []; S.activity = []; S.connects = []; S.backedUp = backedUp; S.sites = []; S.dapps = []; S.grants = []; S.plans = []; S.orders = []; S.inflight = [];
+    await save('vault', 'accounts', 'active', 'keyring', 'agents', 'approvals', 'receipts', 'activity', 'connects', 'backup', 'sites', 'dapps', 'grants', 'plans', 'orders', 'inflight');
     await ensureNx();
     emit('sites', { origins: [] });
     await touch(); emit('state', snapshot());
@@ -1273,6 +1276,7 @@ export function createEngine(opts = {}) {
         await ringSave(data);
       }
       for (const d of S.dapps.filter(x => x.walletId === w.id)) await dropDapp(d.origin);
+      S.grants = S.grants.filter(g => g.walletId !== w.id); await save('grants');
       if (S.active === w.id) S.active = (S.accounts.find(x => srcOf(x).t === 'main') || S.accounts[0]).id;
       await save('accounts', 'active'); await pushActivity({ kind: 'account', title: 'Account removed', detail: w.name + ' · ' + w.address.slice(0, 6) + '…' + w.address.slice(-4) });
       emit('state', snapshot()); return { ok: true };
@@ -1807,16 +1811,67 @@ export function createEngine(opts = {}) {
         if (q.type !== 'tx') {
           const sig = q.type === 'message' ? await acc.signMessage({ message: { raw: q.msg.bytes } }) : await acc.signTypedData(q.typed);
           endDappReq(q, { result: sig }, 'approved');
+          if (q.type === 'typed') { const t = readTyped(q.typed); if (t.spender) for (const p of t.permits) if (p.token) await noteGrant({ walletId: w.id, chain: c.id, token: p.token, spender: t.spender, site }); }
           await pushActivity({ kind: 'dapp', title: q.type === 'message' ? 'Signed a message' : 'Signed data', detail: site, usd: 0, status: 'done', walletId: w.id });
           return { ok: true };
         }
         q.sending = true; let r;                                           // once signing starts the request is no longer dropped by a timer or a closed tab
         try { r = await send(c, acc, rv.q, null, { kind: 'dapp' }); } catch (e) { q.sending = false; q.review = null; if (q.gone) endDappReq(q, dErr(4001, 'The page was closed.'), 'gone'); throw e; }
         endDappReq(q, { result: r.hash }, 'approved');
+        { const k = readCall(q.tx); if ((k.kind === 'approve' && k.amount > 0n) || (k.kind === 'approveAll' && k.on)) await noteGrant({ walletId: w.id, chain: c.id, token: k.token, spender: k.spender, ...(k.kind === 'approveAll' ? { nft: true } : {}), site }); }
         const a = await pushActivity({ kind: 'dapp', title: (r.unknown ? 'Status unknown: ' : '') + 'Transaction on ' + site, detail: 'to ' + q.tx.to.slice(0, 6) + '…' + q.tx.to.slice(-4) + ' on ' + c.name, usd: 0, status: r.unknown ? 'unknown' : 'pending', hash: r.hash, chain: c.id, walletId: w.id, to: q.tx.to, toAddr: q.tx.to, fromAddr: w.address, feeSymbol: c.symbol, feeEst: fmt(rv.q.feeWei, 18) });
         if (r.unknown) await noteInflight(r.hash, { actId: a.id });
         watch(c, r.hash, a.id);
         return r.unknown ? err('UNCERTAIN', UNCERTAIN_MSG, { hash: r.hash }) : { ok: true, hash: r.hash };
+      });
+    },
+    // ---------- access to tokens the owner gave to contracts ----------
+    // Public nodes do not give the whole history, so this asks directly: tokens Tahr lists and tokens approved here x well-known contracts,
+    // contracts approved here and addresses the owner added. The answer says what was checked; it never claims to be complete.
+    async listAllowances(o) {
+      await ready; const w = wallet((o && o.walletId) || S.active); if (!w) return err('BAD_ARG', 'Unknown account.');
+      const nets = CHAINS.filter(c => c.enabled !== false), items = [], errors = [];
+      await Promise.all(nets.map(async c => {
+        try { const r = await allowancesOn(c, w); items.push(...r.items); if (r.missed) errors.push(c.name); } catch (e) { errors.push(c.name); }
+      }));
+      items.sort((a, b) => Number(b.amount === 'unlimited' || b.nft) - Number(a.amount === 'unlimited' || a.nft) || a.chainName.localeCompare(b.chainName) || String(a.symbol).localeCompare(String(b.symbol)));
+      return { ok: true, walletId: w.id, items, errors: errors.sort(), networks: nets.length - errors.length, extra: S.grants.filter(g => !g.token).map(g => g.spender) };
+    },
+    async watchSpender(address) {
+      const l = await needUnlocked(); if (l) return l; const a = String(address || '').trim();
+      if (!ADDR_RE.test(a) || !isAddress(a, { strict: /[a-f]/.test(a.slice(2)) && /[A-F]/.test(a.slice(2)) })) return err('BAD_ARG', 'That is not a valid contract address (0x and 40 letters or digits).');
+      if (wallet(S.active) && a.toLowerCase() === wallet(S.active).address.toLowerCase()) return err('BAD_ARG', 'This is your own address.');
+      if (S.grants.filter(g => !g.token).length >= 20 && !S.grants.some(g => !g.token && g.spender.toLowerCase() === a.toLowerCase())) return err('LIMIT', 'Up to 20 added contracts.');
+      await noteGrant({ walletId: null, chain: null, token: null, spender: getAddress(a.toLowerCase()) }); return { ok: true };
+    },
+    async revokeQuote(i) {
+      const l = await needUnlocked(); if (l) return l; i = i || {};
+      const w = wallet(i.walletId || S.active), c = chainById(i.chain); if (!w || !c || c.enabled === false) return err('BAD_ARG', 'Unknown account or network.');
+      if (srcOf(w).t === 'watch') return watchErr(w);
+      if (!ADDR_RE.test(String(i.token || '')) || !ADDR_RE.test(String(i.spender || ''))) return err('BAD_ARG', 'Unknown token or contract.');
+      const token = getAddress(String(i.token).toLowerCase()), spender = getAddress(String(i.spender).toLowerCase()), nft = !!i.nft;
+      try {
+        const pc = await checkedClient(c), left = nft ? await pc.readContract({ address: token, abi: NFT_ABI, functionName: 'isApprovedForAll', args: [w.address, spender] }) : await pc.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [w.address, spender] });
+        if (!left) return err('DONE', 'This access is already gone.');
+        const data = nft ? encodeFunctionData({ abi: NFT_ABI, functionName: 'setApprovalForAll', args: [spender, false] }) : encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [spender, 0n] });
+        const x = await quoteDapp(c, w.address, { to: token, value: 0n, data }), k = await tokenMeta(c, token), id = uid('rk');
+        for (const key of Object.keys(revokes)) if (now() - revokes[key].at > DAPP_REVIEW_TTL) delete revokes[key];
+        revokes[id] = { at: now(), walletId: w.id, chain: c.id, token, spender, nft, symbol: k.symbol, q: x.q, bad: x.error };
+        return { ok: true, id, chain: c.id, chainName: c.name, symbol: c.symbol, fee: formatUnits(x.q.feeWei, 18), errors: x.error ? [x.error] : [] };
+      } catch (e) { return err('RPC', 'The network did not answer. Nothing was sent.'); }
+    },
+    async revokeExecute(id) {
+      const l = await needUnlocked(); if (l) return l;
+      return guard(async () => {
+        const Q = revokes[id]; delete revokes[id]; if (!Q || now() - Q.at > DAPP_REVIEW_TTL) return err('QUOTE_EXPIRED', 'The network fee is out of date. Look at it once more.');
+        if (Q.bad) return err('BAD_ARG', Q.bad);
+        const w = wallet(Q.walletId), c = chainById(Q.chain); if (!w) return err('BAD_ARG', 'Unknown account.');
+        let acc; try { acc = await signerOf(w); } catch (e) { return err('BAD_VAULT', e.message); } if (!acc) return watchErr(w);
+        const r = await send(c, acc, Q.q, null, { kind: 'dapp' });
+        const a = await pushActivity({ kind: 'dapp', title: (r.unknown ? 'Status unknown: ' : '') + 'Removed access to ' + (Q.symbol || 'a token'), detail: 'from ' + (spenderName(c.id, Q.spender) || Q.spender.slice(0, 6) + '…' + Q.spender.slice(-4)) + ' on ' + c.name, usd: 0, status: r.unknown ? 'unknown' : 'pending', hash: r.hash, chain: c.id, walletId: w.id, to: Q.token, toAddr: Q.token, fromAddr: w.address, feeSymbol: c.symbol, feeEst: fmt(Q.q.feeWei, 18) });
+        if (r.unknown) await noteInflight(r.hash, { actId: a.id });
+        watch(c, r.hash, a.id);
+        return r.unknown ? err('UNCERTAIN', UNCERTAIN_MSG, { hash: r.hash }) : { ok: true, hash: r.hash, activityId: a.id };
       });
     },
     async rejectDapp(id) { await ready; const q = dreqs.get(id); if (!q || q.sending) return err('NOT_PENDING', 'This request is already closed.'); endDappReq(q, dErr(4001, 'You rejected the request in Tahr Wallet.'), 'rejected'); return { ok: true }; },
@@ -1978,6 +2033,39 @@ export function createEngine(opts = {}) {
     const feeWei = gas * fees.maxFeePerGas + l1;
     if (!error && tx.value + feeWei > bal) error = 'Not enough ' + coinWord(c) + ' on ' + c.name + ' for the amount and the network fee.';
     return { error, q: { tx, gas, gasPrice: fees.gasPrice, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas, feeWei } };
+  }
+  const revokes = {}, same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+  const spendersFor = c => [...spendersOn(c.id), ...(DEX[c.id] ? [{ name: 'Uniswap v3 (swaps in Tahr)', address: DEX[c.id].router }] : []), ...(PINS[c.id] ? [{ name: 'LI.FI (swaps between networks)', address: PINS[c.id] }] : [])];
+  const spenderName = (id, a) => { const c = chainById(id), k = c && spendersFor(c).find(x => same(x.address, a)); return k ? k.name : null; };
+  async function noteGrant(g) {
+    const eq = x => x.walletId === g.walletId && x.chain === g.chain && !!x.nft === !!g.nft && String(x.token).toLowerCase() === String(g.token).toLowerCase() && same(x.spender, g.spender);
+    S.grants = [{ ...g, at: now() }, ...S.grants.filter(x => !eq(x))].slice(0, GRANTS_MAX); await save('grants');
+  }
+  async function allowancesOn(c, w) {
+    const pc = await checkedClient(c), mine = S.grants.filter(g => g.walletId === w.id && g.chain === c.id && g.token), uniq = l => [...new Map(l.map(a => [a.toLowerCase(), a])).values()];
+    const tokens = uniq([...(TOKENS[c.id] || []).filter(t => !t.native && t.address).map(t => t.address), ...mine.filter(g => !g.nft).map(g => g.token)]);
+    const who = uniq([...spendersFor(c).map(x => x.address), ...S.grants.filter(g => !g.token).map(g => g.spender), ...mine.filter(g => !g.nft).map(g => g.spender)]);
+    const calls = tokens.flatMap(t => who.map(s => ({ address: t, abi: erc20Abi, functionName: 'allowance', args: [w.address, s] }))), nfts = mine.filter(g => g.nft).map(g => ({ address: g.token, abi: NFT_ABI, functionName: 'isApprovedForAll', args: [w.address, g.spender] }));
+    const all = [...calls, ...nfts]; if (!all.length) return { items: [] };
+    // A silent node must never look like "no access": every batch carries a control call, a batch without its answer is asked once more, then the network counts as unanswered.
+    let missed = false; const res = [], mc = c.multicall3 && typeof pc.multicall === 'function', ctl = { address: c.multicall3, abi: MC3_ABI, functionName: 'getEthBalance', args: [w.address] }, parts = [];
+    for (let i = 0; i < all.length; i += 120) parts.push(all.slice(i, i + 120));
+    const ask = async part => {
+      for (let k = 0; k < 2; k++) {
+        try {
+          if (mc) { const r = await pc.multicall({ contracts: [ctl, ...part], multicallAddress: c.multicall3, allowFailure: true, batchSize: 0 }); if (r[0].status === 'success') return r.slice(1); }
+          else return await Promise.all(part.map(async x => ({ status: 'success', result: await pc.readContract(x) })));
+        } catch (e) { /* asked once more */ }
+      }
+      missed = true; return part.map(() => ({ status: 'failure' }));
+    };
+    (await Promise.all(parts.map(ask))).forEach(r => res.push(...r));
+    const hits = all.map((x, i) => ({ x, v: res[i].status === 'success' ? res[i].result : 0n, nft: i >= calls.length })).filter(h => h.v);
+    return { missed, items: await Promise.all(hits.map(async ({ x, v, nft }) => {
+      const k = await tokenMeta(c, x.address), spender = x.args[1], g = mine.find(y => same(y.token, x.address) && same(y.spender, spender));
+      return { id: [c.id, x.address, spender, nft ? 'nft' : 'erc20'].join(':').toLowerCase(), walletId: w.id, chain: c.id, chainName: c.name, token: x.address, symbol: k.symbol, known: k.known, spender, spenderName: spenderName(c.id, spender), nft,
+        amount: nft ? null : isUnlimited(v) ? 'unlimited' : k.decimals != null ? formatUnits(v, k.decimals) : String(v), site: (g && g.site) || null };
+    })) };
   }
   // the network plays the transaction without sending it. Only a hint for the owner: no answer in time = no preview, the review goes on.
   async function simDapp(c, from, tx) {

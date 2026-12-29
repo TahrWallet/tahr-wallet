@@ -1,6 +1,6 @@
 <a href="https://tahr.ink"><img src="docs/images/hero.png" width="100%" alt="Tahr Wallet. Let your agents spend. Never past your line."></a>
 
-<p align="center"><a href="https://tahr.ink"><b>Website</b></a> · <a href="#install"><b>Install</b></a> · <a href="docs/AGENT-API.md"><b>Agent API</b></a> · <a href="SECURITY.md"><b>Security</b></a> · <a href="https://x.com/tahrwallet">X</a> · <a href="https://t.me/tahrink">Telegram</a> · <a href="https://www.youtube.com/@tahrink">YouTube</a></p>
+<p align="center"><a href="https://tahr.ink"><b>Website</b></a> · <a href="#install"><b>Install</b></a> · <a href="docs/AGENT-API.md"><b>Agent API</b></a> · <a href="SECURITY.md"><b>Security</b></a> · <a href="https://x.com/tahrwallet">X</a> · <a href="https://t.me/tahrink">Telegram</a> · <a href="https://www.youtube.com/@tahrink">YouTube</a> · <a href="mailto:support@tahr.ink">support@tahr.ink</a></p>
 
 Tahr is a self-custody wallet that lives in your browser. An agent on a site you connected can ask for a payment, a swap or a plan. The wallet checks every request against your limits before it signs anything. The agent never holds a key.
 
@@ -70,7 +70,7 @@ Nodes, tokens and fees: [docs/NETWORKS.md](docs/NETWORKS.md).
 3. Switch on **Developer mode**.
 4. Press **Load unpacked** and choose the folder with `manifest.json` in it.
 
-Version 0.5.1 opens in Chrome, Edge and Brave 159. It needs Chromium 116 or newer. Firefox and Safari are not supported.
+Version 0.6.0 opens in Chrome, Edge and Brave 159. It needs Chromium 116 or newer. Firefox and Safari are not supported.
 
 > [!IMPORTANT]
 > Write down the recovery phrase before you add funds. The browser ties the wallet to the folder: if you move or delete it, the wallet opens empty and only the phrase brings it back. To update, replace the files in the same folder and press the reload button on the extensions page.

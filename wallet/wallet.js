@@ -20,6 +20,7 @@
     close: 'M3 3h2v1h-2zM11 3h2v1h-2zM4 4h2v1h-2zM10 4h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM6 6h4v1h-4zM7 7h2v1h-2zM6 8h4v1h-4zM5 9h2v1h-2zM9 9h2v1h-2zM4 10h2v1h-2zM10 10h2v1h-2zM3 11h2v1h-2zM11 11h2v1h-2z',
     copy: 'M3 3h8v1h-8zM3 4h1v1h-1zM3 5h1v1h-1zM6 5h7v1h-7zM3 6h1v1h-1zM5 6h8v1h-8zM3 7h1v1h-1zM5 7h2v1h-2zM12 7h1v1h-1zM3 8h1v1h-1zM5 8h2v1h-2zM12 8h1v1h-1zM3 9h1v1h-1zM5 9h2v1h-2zM12 9h1v1h-1zM3 10h1v1h-1zM5 10h2v1h-2zM12 10h1v1h-1zM5 11h2v1h-2zM12 11h1v1h-1zM5 12h8v1h-8z',
     eye: 'M5 3h6v1h-6zM4 4h2v1h-2zM10 4h2v1h-2zM3 5h1v1h-1zM12 5h1v1h-1zM2 6h1v1h-1zM6 6h4v1h-4zM13 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM14 7h1v1h-1zM1 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM14 8h1v1h-1zM2 9h1v1h-1zM6 9h4v1h-4zM13 9h1v1h-1zM3 10h1v1h-1zM12 10h1v1h-1zM4 11h2v1h-2zM10 11h2v1h-2zM5 12h6v1h-6z',
+    key: 'M3 5h4v1h-4zM3 10h4v1h-4zM2 6h1v4h-1zM7 6h1v4h-1zM8 8h6v1h-6zM11 9h1v2h-1zM13 9h1v2h-1z',
     refresh: 'M6 2h4v1h-4zM13 2h1v1h-1zM4 3h2v1h-2zM9 3h3v1h-3zM13 3h1v1h-1zM3 4h2v1h-2zM11 4h3v1h-3zM3 5h1v1h-1zM10 5h4v1h-4zM2 6h2v1h-2zM10 6h4v1h-4zM2 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM13 8h1v1h-1zM2 9h2v1h-2zM12 9h2v1h-2zM3 10h1v1h-1zM12 10h1v1h-1zM3 11h2v1h-2zM11 11h2v1h-2zM4 12h3v1h-3zM9 12h3v1h-3zM6 13h4v1h-4z',
     eyeoff: 'M2 2h1v1h-1zM3 3h1v1h-1zM7 3h2v1h-2zM3 4h2v1h-2zM7 4h5v1h-5zM2 5h2v1h-2zM5 5h1v1h-1zM11 5h2v1h-2zM2 6h1v1h-1zM6 6h1v1h-1zM13 6h1v1h-1zM1 7h1v1h-1zM7 7h1v1h-1zM14 7h1v1h-1zM1 8h1v1h-1zM8 8h1v1h-1zM14 8h1v1h-1zM2 9h1v1h-1zM9 9h1v1h-1zM13 9h1v1h-1zM3 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM4 11h2v1h-2zM10 11h2v1h-2zM5 12h8v1h-8zM13 13h1v1h-1z',
     plus: 'M7 3h2v1h-2zM7 4h2v1h-2zM7 5h2v1h-2zM7 6h2v1h-2zM3 7h10v1h-10zM3 8h10v1h-10zM7 9h2v1h-2zM7 10h2v1h-2zM7 11h2v1h-2zM7 12h2v1h-2z',
@@ -188,7 +189,7 @@
   var BRAND = 'Tahr';                              // working name: the only place in this file that spells it
   // Tahr's own addresses. null = not ready: its row or button is hidden, and with no contact at all the Support row leaves the menu.
   // mail: 'name@host', x: 'handle', tg: 'handle', docs: 'https://…'
-  var LINKS = { mail: null, x: 'https://x.com/tahrwallet', tg: 'https://t.me/tahrink', docs: null };
+  var LINKS = { mail: 'support@tahr.ink', x: 'https://x.com/tahrwallet', tg: 'https://t.me/tahrink', docs: null };
   var MARK = 'M14 0h5v1h-5zM20 0h2v1h-2zM23 0h1v1h-1zM12 1h4v1h-4zM17 1h2v1h-2zM20 1h2v1h-2zM23 1h3v1h-3zM11 2h2v1h-2zM14 2h2v1h-2zM17 2h8v1h-8zM26 2h1v1h-1zM10 3h3v1h-3zM14 3h3v1h-3zM23 3h2v1h-2zM26 3h2v1h-2zM9 4h6v1h-6zM25 4h4v1h-4zM9 5h2v1h-2zM13 5h1v1h-1zM26 5h1v1h-1zM8 6h5v1h-5zM27 6h3v1h-3zM8 7h5v1h-5zM27 7h3v1h-3zM7 8h6v1h-6zM27 8h1v1h-1zM6 9h12v1h-12zM27 9h3v1h-3zM5 10h13v1h-13zM27 10h3v1h-3zM4 11h3v1h-3zM9 11h7v1h-7zM27 11h3v1h-3zM3 12h14v1h-14zM27 12h2v1h-2zM2 13h15v1h-15zM2 14h11v1h-11zM15 14h3v1h-3zM2 15h7v1h-7zM10 15h8v1h-8zM6 16h3v1h-3zM10 16h2v1h-2zM13 16h6v1h-6zM6 17h3v1h-3zM10 17h4v1h-4zM15 17h4v1h-4zM37 17h1v1h-1zM7 18h2v1h-2zM10 18h5v1h-5zM16 18h16v1h-16zM35 18h3v1h-3zM7 19h2v1h-2zM11 19h2v1h-2zM14 19h24v1h-24zM11 20h5v1h-5zM17 20h3v1h-3zM22 20h2v1h-2zM25 20h5v1h-5zM32 20h5v1h-5zM11 21h3v1h-3zM16 21h11v1h-11zM29 21h4v1h-4zM34 21h2v1h-2zM11 22h6v1h-6zM18 22h4v1h-4zM24 22h12v1h-12zM11 23h15v1h-15zM27 23h4v1h-4zM33 23h3v1h-3zM11 24h9v1h-9zM21 24h8v1h-8zM30 24h6v1h-6zM12 25h12v1h-12zM26 25h10v1h-10zM12 26h6v1h-6zM20 26h8v1h-8zM29 26h3v1h-3zM33 26h3v1h-3zM12 27h9v1h-9zM23 27h13v1h-13zM12 28h22v1h-22zM35 28h1v1h-1zM13 29h12v1h-12zM26 29h10v1h-10zM13 30h1v1h-1zM15 30h1v1h-1zM17 30h3v1h-3zM26 30h7v1h-7zM34 30h1v1h-1zM13 31h3v1h-3zM17 31h3v1h-3zM26 31h9v1h-9zM13 32h3v1h-3zM17 32h3v1h-3zM25 32h4v1h-4zM30 32h2v1h-2zM33 32h1v1h-1zM13 33h1v1h-1zM15 33h1v1h-1zM18 33h2v1h-2zM26 33h2v1h-2zM30 33h4v1h-4zM13 34h1v1h-1zM15 34h1v1h-1zM18 34h2v1h-2zM26 34h2v1h-2zM31 34h3v1h-3zM13 35h3v1h-3zM18 35h3v1h-3zM26 35h3v1h-3zM31 35h3v1h-3zM13 36h3v1h-3zM18 36h3v1h-3zM26 36h3v1h-3zM31 36h2v1h-2zM34 36h1v1h-1zM13 37h3v1h-3zM18 37h3v1h-3zM26 37h3v1h-3zM32 37h3v1h-3zM13 38h3v1h-3zM18 38h3v1h-3zM26 38h4v1h-4zM32 38h3v1h-3zM13 39h3v1h-3zM18 39h3v1h-3zM26 39h4v1h-4zM32 39h3v1h-3zM13 40h3v1h-3zM32 40h3v1h-3z';
   function brandMark(cls) { var s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', '0 0 40 42'); s.setAttribute('class', cls || 'tw-mark'); s.setAttribute('shape-rendering', 'crispEdges'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false'); var p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', MARK); s.appendChild(p); return s; }
 
@@ -3708,6 +3709,7 @@
       var notif = mrow({ ic: 'bell', label: 'Notifications', sub: '', tw: 'menu-notifications', badge: 0, onclick: function () { go('inbox', { backTo: ['menu'] }); } });
       var ct = mrow({ ic: 'book', label: 'Contacts', sub: '', tw: 'menu-contacts', onclick: function () { go('contacts'); } });
       var st = mrow({ ic: 'globe', label: 'Connected sites', sub: '', tw: 'menu-sites', onclick: function () { go('sites'); } });
+      var acc = typeof api.listAllowances === 'function' ? mrow({ ic: 'key', label: 'Token access', sub: 'Contracts that may take your tokens', tw: 'menu-access', onclick: function () { go('access'); } }) : null;
       var phone = phoneApi ? mrow({ ic: 'bell', label: 'Phone alerts', sub: 'Telegram: decline or stop agents from your phone', tw: 'menu-phone', onclick: function () { phoneSheet(); } }) : null;
       if (phone) { phone.hidden = true; Promise.resolve(phoneApi.tgState()).then(function (s) { phone.hidden = !!(s && s.server === false); }, function () { phone.hidden = false; }); }   // a build without our server has no phone alerts: no dead row
       function upd() {
@@ -3734,7 +3736,7 @@
       });
       add(v, [mhead('Menu'),
         mgroup(null, top),
-        mgroup('Manage', [ct, st, phone, mrow({ ic: 'layers', label: 'Networks', sub: liveN + ' live' + (soonN ? ' · ' + soonN + ' soon' : ''), tw: 'menu-networks', onclick: function () { go('networks'); } })]),
+        mgroup('Manage', [ct, st, acc, phone, mrow({ ic: 'layers', label: 'Networks', sub: liveN + ' live' + (soonN ? ' · ' + soonN + ' soon' : ''), tw: 'menu-networks', onclick: function () { go('networks'); } })]),
         demoActs.length ? mgroup('Demo', demoActs) : null,
         mgroup('Help and settings', [
           mrow({ ic: 'sliders', label: 'Settings', sub: REALMODE ? 'Auto-lock, recovery phrase, remove wallet' : 'Demo market, reset', tw: 'menu-settings', onclick: function () { go('settings'); } }),
@@ -3819,6 +3821,69 @@
       add(v, [mhead('Connected sites'), h('p', { class: 'tw-muted tw-mnote', text: 'Sites that can ask you for payments.' }), conn, conn ? h('div', { class: 'tw-gap' }) : null, box]);
       draw(); loadAgents(); loadSites();
       S.onData = function (k) { if (k === 'agents' || k === 'sites') draw(); };
+      return v;
+    }
+    // access to tokens: what the owner allowed contracts to take. The list says what was checked, not that it is everything.
+    function viewAccess() {
+      var v = h('section', { class: 'tw-view', 'aria-label': 'Token access' }), box = h('div', { 'data-tw': 'access' }), foot = h('p', { class: 'tw-hint', 'data-tw': 'access-foot' }), A = null, seq = 0, wait = {};
+      var again = ibtn('refresh', 'Check again', function () { load(); }); again.setAttribute('data-tw', 'access-refresh');
+      function who(x) { return x.spenderName || short(x.spender); }
+      function row(x) {
+        var busy = wait[x.id], b = btn(busy ? 'Removing…' : 'Revoke', function () { revokeSheet(x); }, 'is-small'); b.disabled = !!busy; b.setAttribute('data-tw', 'access-revoke'); b.setAttribute('aria-label', 'Revoke access of ' + who(x) + ' to ' + (x.symbol || short(x.token)));
+        var all = x.nft || x.amount === 'unlimited', name = x.symbol || short(x.token);
+        return h('li', { class: 'tw-ct', 'data-tw': 'access-row', 'data-id': x.id }, [x.known ? tcoin(x.symbol, x.chain) : h('i', { class: 'tw-mrow-ic', 'aria-hidden': 'true' }, icon('globe')),
+          h('span', { class: 'tw-li-main' }, [h('b', { text: who(x) }), h('small', {}, [h('span', { class: all ? 'tw-acc-all' : '', text: x.nft ? 'All items of ' + name : all ? 'All your ' + name : 'Up to ' + amt(x.amount) + ' ' + name }), ' · ' + x.chainName]),
+            x.known || x.nft ? null : h('small', { class: 'tw-dq-unk', text: 'unknown token ' + short(x.token) }), x.site ? h('small', { text: 'approved on ' + x.site }) : null]), b]);
+      }
+      function draw() {
+        if (!A) { box.replaceChildren(skel(3)); foot.textContent = 'Checking every network…'; return; }
+        if (!A.ok) { box.replaceChildren(errBox(plainErr(A), load)); foot.textContent = ''; return; }
+        box.replaceChildren(A.items.length ? h('ul', { class: 'tw-list', 'aria-label': 'Token access' }, A.items.map(row)) : empty(!A.networks ? 'No network answered.' : A.errors.length ? 'No access found on the networks that answered.' : 'No access found.'));
+        foot.textContent = 'Checked on ' + A.networks + ' networks: the tokens Tahr lists against well-known contracts, and everything you approved in Tahr. Access you gave in another wallet to a little-known contract may not be here: add its address below.' + (A.errors.length ? ' Not fully checked: ' + A.errors.join(', ') + '. Press the round arrow to try again.' : '');
+        foot.classList.toggle('is-bad', !!A.errors.length);
+      }
+      function load() {
+        var n = ++seq; if (!A || !A.ok) { A = null; draw(); } again.disabled = true;
+        Promise.resolve(api.listAllowances()).then(function (r) { return r; }, function () { return { ok: false, message: 'No answer.' }; }).then(function (r) { if (dead || n !== seq) return; again.disabled = false; A = r; draw(); });
+      }
+      function revokeSheet(x) {
+        openSheet('Revoke access', function (ctx) {
+          var fee = h('div', {}, skel(1)), msg = h('div', { role: 'alert', 'data-tw': 'rk-msg' }), id = null, name = x.symbol || short(x.token);
+          var no = btn('Cancel', function () { ctx.close(); }, ''), yes = btn('Revoke', null, 'is-main'); yes.disabled = true; yes.setAttribute('data-tw', 'rk-yes');
+          function full(a) { return h('span', { class: 'tw-mono tw-wrap', text: a }); }
+          function quote() {
+            id = null; yes.disabled = true; fee.replaceChildren(skel(1));
+            Promise.resolve(api.revokeQuote({ chain: x.chain, token: x.token, spender: x.spender, nft: x.nft, walletId: x.walletId })).then(function (r) {
+              if (dead || !fee.isConnected) return;
+              if (!r || !r.ok) { if (r && r.code === 'DONE') { ctx.close(); toast('This access is already gone'); load(); return; } fee.replaceChildren(errBox(plainErr(r), quote)); return; }
+              fee.replaceChildren(cfRows([['Network fee', feeCoinUsd(r.chain, r.symbol, Number(r.fee), true), 'rk-fee']]));
+              if (r.errors.length) { msg.replaceChildren(h('div', { class: 'tw-err', text: r.errors[0] })); return; }
+              id = r.id; yes.disabled = false;
+            }, function () { fee.replaceChildren(errBox('No answer.', quote)); });
+          }
+          yes.addEventListener('click', function () {
+            if (!id) return; var q = id;
+            run(yes, function () { return api.revokeExecute(q); }, function (r) {
+              if (r && (r.ok || r.code === 'UNCERTAIN')) { wait[x.id] = r.hash || true; ctx.close(); draw(); toast(r.ok ? 'Sent. It disappears once the network confirms.' : plainErr(r), r.ok ? 2600 : 5000); return; }
+              msg.replaceChildren(h('div', { class: 'tw-err', text: plainErr(r) })); quote();
+            });
+          });
+          quote();
+          return [h('h4', { class: 'tw-dq-h', text: 'Stop ' + who(x) + ' from taking your ' + name }), cfRows([['Contract', full(x.spender), 'rk-spender'], ['Token contract', full(x.token)], ['Network', x.chainName]]), fee,
+            h('p', { class: 'tw-hint', text: 'Your coins stay where they are. The site will ask again if you use it later.' }), msg, h('div', { class: 'tw-row-btns' }, [no, yes])];
+        }, { tw: 'rk-sheet' });
+      }
+      var inp = h('input', { class: 'tw-in tw-mono', placeholder: '0x…', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Contract address', 'data-tw': 'access-addr' }), hint = h('div', { class: 'tw-hint', role: 'alert', 'data-tw': 'access-hint' });
+      var addB = btn('Check', function () { run(addB, function () { return api.watchSpender(inp.value); }, function (r) { if (r && r.ok) { inp.value = ''; hint.textContent = ''; A = null; load(); } else { hint.textContent = plainErr(r); hint.className = 'tw-hint is-bad'; } }); }, ''); addB.setAttribute('data-tw', 'access-add');
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addB.click(); } }); inp.addEventListener('input', function () { hint.textContent = ''; });
+      add(v, [mhead('Token access'), h('div', { class: 'tw-acc-top' }, [h('p', { class: 'tw-muted tw-mnote', text: 'These contracts may take the tokens you allowed, without asking again. Revoke what you do not use.' }), again]), box, foot,
+        h('div', { class: 'tw-field' }, [h('span', { class: 'tw-k', text: 'Check another contract' }), h('div', { class: 'tw-inline' }, [h('div', { class: 'tw-field' }, inp), addB])]), hint]);
+      load();
+      S.onData = function (k) {
+        if (k !== 'acts' || !Object.keys(wait).length) return; var hit = false;
+        Object.keys(wait).forEach(function (id) { var a = (S.acts || []).filter(function (y) { return y.hash && y.hash === wait[id]; })[0]; if (a && a.status !== 'pending' && a.status !== 'unknown') { delete wait[id]; hit = true; if (a.status !== 'done') toast('The network refused it. The access is still there.', 5000); } });
+        if (hit) load();
+      };
       return v;
     }
     // "Connect this site": the active tab's address (or typed by hand) -> Chrome's "allow on this site" dialog -> the window.tahr bridge only there
@@ -5278,7 +5343,7 @@
     }
 
     var VIEWS = { tx: viewTx, token: viewToken, home: viewHome, swap: viewSwap, bridge: viewBridge, bridgestatus: viewBridgeStatus, send: viewSend, receive: viewReceive, buy: viewBuy, agent: viewAgent, newagent: viewNewAgent, inbox: viewInbox, plans: viewPlans, settings: viewSettings, chat: viewChat,
-      menu: viewMenu, contacts: viewContacts, sites: viewSites, agents: viewAgentList, activity: viewActivity, networks: viewNetworks, support: viewSupport, about: viewAbout };
+      menu: viewMenu, contacts: viewContacts, sites: viewSites, access: viewAccess, agents: viewAgentList, activity: viewActivity, networks: viewNetworks, support: viewSupport, about: viewAbout };
 
     if (opts && typeof opts.view === 'string' && VIEWS[opts.view] && opts.view !== 'home') { S.view = opts.view; S.params = opts.params && typeof opts.params === 'object' ? opts.params : {}; }
     if (!S.state.locked) loadAll();

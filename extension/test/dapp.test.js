@@ -10,10 +10,10 @@ const PHRASE = 'test test test test test test test test test test test junk', AD
 const SITE = 'https://app.example', EVIL = 'https://evil.example', PEER = '0x' + 'ab'.repeat(20), MAX = 2n ** 256n - 1n;
 const mem = () => { const m = new Map(); return { m, get: async ks => Object.fromEntries(ks.filter(k => m.has(k)).map(k => [k, structuredClone(m.get(k))])), set: async o => { for (const k in o) m.set(k, structuredClone(o[k])); }, remove: async ks => ks.forEach(k => m.delete(k)) }; };
 async function setup() {
-  const net = { sent: [], bal: parseEther('1'), revert: false, chainId: {}, reads: [] }; let t = 1_764_000_000_000;
+  const net = { allow: {}, sent: [], bal: parseEther('1'), revert: false, chainId: {}, reads: [] }; let t = 1_764_000_000_000;
   const rpc = c => ({
-    getChainId: async () => net.chainId[c.id] ?? c.chainId, getBalance: async () => net.bal, getCode: async () => '0x', multicall: async ({ contracts }) => contracts.map(() => ({ status: 'success', result: 0n })),
-    readContract: async ({ functionName }) => { if (functionName === 'symbol') return 'FAKE'; if (functionName === 'decimals') return 6; return 0n; },
+    getChainId: async () => net.chainId[c.id] ?? c.chainId, getBalance: async () => net.bal, getCode: async () => '0x', multicall: async ({ contracts }) => { if (net.down === c.id) throw new Error('down'); if (net.mute === c.id) return contracts.map(() => ({ status: 'failure' })); return contracts.map(x => ({ status: 'success', result: x.functionName === 'isApprovedForAll' ? !!net.nft : c.id === 'ethereum' && x.functionName === 'allowance' && x.address === net.token ? net.allow[x.args[1].toLowerCase()] || 0n : 0n })); },
+    readContract: async ({ address, functionName, args }) => { if (functionName === 'allowance') return address !== net.token ? 0n : net.allow[(args[1] || '').toLowerCase()] || 0n; if (functionName === 'isApprovedForAll') return !!net.nft; if (functionName === 'symbol') return 'FAKE'; if (functionName === 'decimals') return 6; return 0n; },
     estimateFeesPerGas: async () => ({ maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), getGasPrice: async () => 2_000_000_000n,
     estimateGas: async ({ data }) => { if (net.revert) throw new Error('execution reverted: no'); return data ? 60000n : 21000n; },
     getTransactionCount: async () => net.sent.length, getTransaction: async () => { throw Object.assign(new Error('could not be found'), { name: 'TransactionNotFoundError' }); },
@@ -141,4 +141,30 @@ test('preview in the review: known and unknown tokens, nothing back, and no prev
   r = await look(simOf([mv(COIN, ADDR, PEER, 10n ** 16n), mv(FAKE, PEER, ADDR, 1000000n)])); assert.equal(r.preview.get[0].known, false); assert.match(r.warnings.join(), /not on the list/);
   r = await look(simOf([mv(COIN, ADDR, PEER, 10n ** 16n)])); assert.match(r.warnings.join(), /Nothing comes back/);
   r = await look(undefined); assert.equal(r.ok, true); assert.equal(r.preview, undefined); assert.match(r.warnings.join(), /cannot read/); assert.equal(net.sent.length, 0);
+});
+
+test('token access: what is checked, names, unlimited first, a silent network is named; revoke signs approve(0) once', async () => {
+  const { E, net, mk, store } = await setup(); await E.allowDapp(SITE); const USDC = net.token = TOKENS.ethereum.find(x => x.symbol === 'USDC').address, P2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3', ODD = '0x' + 'cd'.repeat(20);
+  let r = await E.listAllowances(); assert.deepEqual([r.ok, r.items.length, r.errors.length], [true, 0, 0]);
+  net.allow[P2.toLowerCase()] = 5000000n; net.allow[ODD] = MAX;
+  r = await E.listAllowances(); assert.deepEqual(r.items.map(x => [x.chain, x.symbol, x.amount, /Permit2/.test(x.spenderName)]), [['ethereum', 'USDC', '5', true]], 'an unknown contract is not found by itself');
+  assert.equal((await E.watchSpender('0x12')).code, 'BAD_ARG'); assert.equal((await E.watchSpender(ADDR)).code, 'BAD_ARG'); assert.ok((await E.watchSpender(ODD)).ok);
+  r = await E.listAllowances(); assert.deepEqual(r.items.map(x => x.amount), ['unlimited', '5']); assert.equal(r.items[0].spenderName, null);
+  net.down = 'polygon'; r = await E.listAllowances(); assert.deepEqual([r.errors, r.items.length], [['Polygon'], 2]); net.down = null;
+  net.mute = 'base'; r = await E.listAllowances(); assert.deepEqual(r.errors, ['Base'], 'a node that answers nothing is not reported as checked'); net.mute = null;
+  const q = await E.revokeQuote({ chain: 'ethereum', token: USDC, spender: ODD }); assert.deepEqual([q.ok, q.errors], [true, []]);
+  const two = await Promise.all([E.revokeExecute(q.id), E.revokeExecute(q.id)]); assert.equal(two.filter(x => x.ok).length, 1); assert.equal(net.sent.length, 1);
+  assert.equal(net.sent[0].tx.to.toLowerCase(), USDC.toLowerCase()); assert.equal(net.sent[0].tx.data, encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [ODD, 0n] })); assert.equal(net.sent[0].tx.value || 0n, 0n);
+  net.allow[ODD] = 0n; assert.equal((await E.revokeQuote({ chain: 'ethereum', token: USDC, spender: ODD })).code, 'DONE');
+  const E2 = mk(); await E2.ready; assert.equal((await E2.listAllowances()).extra.length, 1, 'added contracts survive a restart');
+  await E.lock(); assert.equal((await E.revokeQuote({ chain: 'ethereum', token: USDC, spender: P2 })).code, 'LOCKED'); await E.unlock(PW); await E.eraseWallet('ERASE'); assert.ok(!store.m.has('tm.grants'));
+});
+
+test('token access: approvals confirmed in Tahr are remembered with their site, collections too', async () => {
+  const { E, net } = await setup(); await E.allowDapp(SITE); const USDC = net.token = TOKENS.ethereum.find(x => x.symbol === 'USDC').address, NFT = '0x' + '77'.repeat(20);
+  const doIt = async data => { const p = E.dappRequest(SITE, 'eth_sendTransaction', [{ from: ADDR, to: data[0], data: data[1] }]), q = await first(E), r = await E.reviewDapp(q.id); assert.ok((await E.approveDapp(q.id, r.reviewId)).ok); await p; await soon(); };
+  await doIt([USDC, encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [PEER, 9000000n] })]); net.allow[PEER] = 9000000n;
+  await doIt([NFT, encodeFunctionData({ abi: parseAbi(['function setApprovalForAll(address,bool)']), args: [PEER, true] })]); net.nft = true;
+  const r = await E.listAllowances(); assert.deepEqual(r.items.map(x => [x.nft, x.amount, x.site]), [[true, null, 'app.example'], [false, '9', 'app.example']]);
+  const q = await E.revokeQuote({ chain: 'ethereum', token: NFT, spender: PEER, nft: true }); assert.ok((await E.revokeExecute(q.id)).ok); assert.equal(net.sent.at(-1).tx.data, encodeFunctionData({ abi: parseAbi(['function setApprovalForAll(address,bool)']), args: [PEER, false] }));
 });
