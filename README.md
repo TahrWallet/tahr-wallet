@@ -1,6 +1,6 @@
 <a href="https://tahr.ink"><img src="docs/images/hero.png" width="100%" alt="Tahr Wallet. Let your agents spend. Never past your line."></a>
 
-<p align="center"><a href="https://tahr.ink"><b>Website</b></a> · <a href="#install"><b>Install</b></a> · <a href="docs/AGENT-API.md"><b>Agent API</b></a> · <a href="SECURITY.md"><b>Security</b></a> · <a href="https://x.com/tahrwallet">X</a> · <a href="https://t.me/tahrink">Telegram</a> · <a href="https://www.youtube.com/@tahrink">YouTube</a> · <a href="mailto:support@tahr.ink">support@tahr.ink</a></p>
+<p align="center"><a href="https://tahr.ink"><b>Website</b></a> · <a href="https://chromewebstore.google.com/detail/tahr-wallet/gemhljakelcfjnphekekfmnoomjhodil"><b>Add to Chrome</b></a> · <a href="docs/AGENT-API.md"><b>Agent API</b></a> · <a href="SECURITY.md"><b>Security</b></a> · <a href="https://x.com/tahrwallet">X</a> · <a href="https://t.me/tahrink">Telegram</a> · <a href="https://www.youtube.com/@tahrink">YouTube</a> · <a href="mailto:support@tahr.ink">support@tahr.ink</a></p>
 
 Tahr is a self-custody wallet that lives in your browser. An agent on a site you connected can ask for a payment, a swap or a plan. The wallet checks every request against your limits before it signs anything. The agent never holds a key.
 
@@ -62,6 +62,12 @@ The engine ran on Ethereum mainnet on 8 and 9 December 2026, inside our earlier 
 Nodes, tokens and fees: [docs/NETWORKS.md](docs/NETWORKS.md).
 
 ## Install
+
+**[Add to Chrome](https://chromewebstore.google.com/detail/tahr-wallet/gemhljakelcfjnphekekfmnoomjhodil)** from the Chrome Web Store. It also installs in Edge and Brave, and updates itself.
+
+### Install from the zip
+
+Use this if you want a version from [Releases](https://github.com/TahrWallet/tahr-wallet/releases) before it reaches the store.
 
 <p align="center"><img src="docs/images/install.png" width="100%" alt="Four steps: download the zip, open the extensions page, switch on developer mode, press Load unpacked."></p>
 
