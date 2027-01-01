@@ -61,6 +61,10 @@ The engine ran on Ethereum mainnet on 8 and 9 December 2026, inside our earlier 
 
 Nodes, tokens and fees: [docs/NETWORKS.md](docs/NETWORKS.md).
 
+## The limits, checked
+
+A test agent took version 0.6.1 through 25 steps in the browser. Payments over the limit per payment, day, week and month were refused. [Steps, answers and a recording](docs/agent-limits/README.md).
+
 ## Install
 
 **[Add to Chrome](https://chromewebstore.google.com/detail/tahr-wallet/gemhljakelcfjnphekekfmnoomjhodil)** from the Chrome Web Store. It also installs in Edge and Brave, and updates itself.
