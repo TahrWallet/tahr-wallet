@@ -192,9 +192,12 @@ function solanaAdapter(c, o, tokens) {
     const why = sol.checkIntent(msg.bytes, t.native ? { kind: 'sol', from, to: plan.to, amount: units } : { kind: 'spl', from, mint: t.address, dstAta: sol.ataOf(plan.to, t.address), amount: units, decimals: t.decimals });
     if (why) throw errOf('REJECTED', 'The transaction did not match what you confirmed (' + why + '). Nothing was sent.');
     const f = await fee(msg); if (f > BigInt(plan.netFee) + 5000n) throw errOf('QUOTE_EXPIRED', 'The network fee went up since the quote. Check it again. Nothing was sent.');
-    const tx = sol.signTx(msg, keys.privateKey);
+    return submit(sol.signTx(msg, keys.privateKey), 'confirmed');
+  }
+  // tx: { base64, signature }. Also used for transactions of web3 sites (solsite.js), which carry the site's own blockhash.
+  async function submit(tx, preflight) {
     try {
-      const sig = await R.rpc('sendTransaction', [tx.base64, { encoding: 'base64', preflightCommitment: 'confirmed', maxRetries: 5 }]);
+      const sig = await R.rpc('sendTransaction', [tx.base64, { encoding: 'base64', preflightCommitment: preflight, maxRetries: 5 }]);
       if (sig !== tx.signature) throw unsure(tx.signature);
       return { hash: tx.signature };
     } catch (e) {
@@ -204,6 +207,7 @@ function solanaAdapter(c, o, tokens) {
       const m = String(e.message || '');
       if (/already been processed/i.test(m)) return { hash: tx.signature };
       if (e.failedOver) throw unsure(tx.signature);
+      if (/blockhash not found/i.test(m)) throw errOf('REJECTED', 'The transaction got too old before it was signed. Reject it and start again on the site. Nothing was sent.');
       if (/insufficient (funds|lamports)|0x1\b/i.test(m)) throw errOf('FUNDS', 'Not enough funds for the amount and the network fee. Nothing was sent.');
       throw errOf('REJECTED', 'The Solana node rejected the transaction: ' + m.slice(0, 140) + '. Nothing was sent.');
     }
@@ -217,7 +221,7 @@ function solanaAdapter(c, o, tokens) {
     const l = await R.rpc('getSignaturesForAddress', [addr, { limit: 20, commitment: 'confirmed' }]);
     return (Array.isArray(l) ? l : []).map(x => ({ hash: String(x.signature), ts: x.blockTime ? x.blockTime * 1000 : now(), status: x.err ? 'failed' : 'done', dir: null, asset: null, amount: null, memo: x.memo ? String(x.memo).slice(0, 60) : null }));
   }
-  return { rest: R, balances, quote, send, status, history };
+  return { rest: R, balances, quote, send, submit, status, history };
 }
 
 // ================= Tron (TronGrid HTTP API, fallback publicnode) =================

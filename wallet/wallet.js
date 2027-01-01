@@ -1047,6 +1047,7 @@
     function addrOn(w, id) { if (!w) return ''; if (!isNx(id)) return w.address; return (w.addresses && typeof w.addresses[id] === 'string' && w.addresses[id]) || ''; }
     // network family by address shape (hint "this is a Bitcoin address, but the network is Base"); checksum validation is in the engine (checkAddress)
     function famOf(s) { s = String(s || '').trim(); if (/^(bc1|BC1)[a-zA-Z0-9]{8,87}$/.test(s) || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(s)) return 'bitcoin'; if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s)) return 'tron'; if (/^G[A-Z2-7]{55}$/.test(s)) return 'stellar'; if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return 'solana'; return null; }
+    var ETH_NAME = /^\S+\.eth$/i;
     var FAM_NAME = { bitcoin: 'Bitcoin', solana: 'Solana', tron: 'Tron', stellar: 'Stellar' };
     // our own simple drawings (nothing downloaded): a circle in the ecosystem colour and a mark
     var ECO_SVG = {
@@ -1538,7 +1539,7 @@
         return [ic, h('span', { class: 'tw-site-txt' }, [h('b', { text: a, title: a }), h('small', { text: b })]), h('button', { type: 'button', class: 'tw-site-b' + (main ? ' is-main' : ''), 'data-tw': tw, onclick: fn, text: label })];
       }
       siteEl.setAttribute('data-state', q ? 'request' : t.ask ? 'ask' : d ? 'on' : 'off');
-      if (q) rc.apply(null, [siteEl].concat(row(siteFav(q.origin), siteHost(q.origin), (q.type === 'tx' ? 'asks to confirm a transaction' : 'asks for a signature') + (S.dreqs.length > 1 ? ' · ' + S.dreqs.length + ' waiting' : ''), 'Review', 'site-review', function () { dreqSheet(q); }, true)));
+      if (q) rc.apply(null, [siteEl].concat(row(siteFav(q.origin), siteHost(q.origin), (q.type === 'connect' ? 'asks for your Solana address' : q.type === 'tx' ? 'asks to confirm a transaction' : 'asks for a signature') + (S.dreqs.length > 1 ? ' · ' + S.dreqs.length + ' waiting' : ''), 'Review', 'site-review', function () { dreqSheet(q); }, true)));
       else if (t.ask) rc.apply(null, [siteEl].concat(row(siteFav(null), 'Use Tahr on sites', 'show the open site here', 'Turn on', 'site-turnon', askTabsSheet, true), [ibtn('close', 'Hide this row', function () { try { localStorage.setItem(DOFF_KEY, '1'); } catch (e) { /* */ } drawSite(); }, 'tw-site-x')]));
       else if (d) rc.apply(null, [siteEl].concat(row(siteFav(t.origin), siteHost(t.origin), 'Connected · ' + d.account + ' · ' + chainName(d.chain), 'Manage', 'site-manage', function () { dappSheet(t.origin); })));
       else rc.apply(null, [siteEl].concat(row(siteFav(t.origin), siteHost(t.origin), 'Not connected', 'Connect', 'site-link', function () { dappSheet(t.origin); }, true)));
@@ -1569,7 +1570,8 @@
         var rl = d && HOST.reloadTab && t.origin === origin ? btn('Reload the page', function () { HOST.reloadTab(t.tabId); ctx.close(); }, 'is-wide') : null; if (rl) rl.setAttribute('data-tw', 'dapp-reload');
         return [h('div', { class: 'tw-dq-site' }, [siteFav(origin), h('b', { 'data-tw': 'dapp-origin', text: siteHost(origin) })]),
           h('div', { class: 'tw-field' }, [h('label', { text: 'Account' }), sel]), net ? h('div', { class: 'tw-field' }, [h('label', { text: 'Network' }), net]) : null,
-          h('ul', { class: 'tw-dq-can' }, [h('li', { text: 'The site sees this address and its balance.' }), h('li', { text: 'It can ask you to sign or pay. You confirm each time here.' }), h('li', { text: 'It never gets your keys or recovery phrase.' })]),
+          d && d.sol ? h('p', { class: 'tw-muted', style: 'margin:0 0 10px;font-size:12px;overflow-wrap:anywhere', 'data-tw': 'dapp-sol' }, 'Also sees the Solana address ' + d.sol) : null,
+          h('ul', { class: 'tw-dq-can' }, [h('li', { text: 'The site sees this address and its balance. It has to ask separately for your Solana address.' }), h('li', { text: 'It can ask you to sign or pay. You confirm each time here.' }), h('li', { text: 'It never gets your keys or recovery phrase.' })]),
           d ? h('p', { class: 'tw-muted', style: 'margin:0 0 10px;font-size:12px', text: 'The site does not show Tahr? Reload the page. Access to tokens you gave earlier stays after Disconnect.' }) : null, x, b, rl, off].filter(Boolean);
       });
     }
@@ -1577,10 +1579,10 @@
     function dreqSheet(q) {
       dreqSeen[q.id] = 1;
       toastEl.classList.remove('is-on');
-      openSheet(q.type === 'tx' ? 'Confirm transaction' : 'Sign request', function (ctx) {
+      openSheet(q.type === 'connect' ? 'Solana address' : q.type === 'tx' ? 'Confirm transaction' : 'Sign request', function (ctx) {
         var box = h('div', { 'data-tw': 'dreq' }), msg = h('div', { role: 'alert', 'data-tw': 'dreq-msg' });
-        var no = btn('Reject', function () { run(no, function () { return api.rejectDapp(q.id); }, function () { S.dreqOpen = null; ctx.close(); loadDreqs(); toast('Rejected. Nothing was signed.'); }); }, ''); no.setAttribute('data-tw', 'dreq-no');
-        var yes = btn(q.type === 'tx' ? 'Confirm' : 'Sign', null, 'is-main'); yes.setAttribute('data-tw', 'dreq-yes'); yes.disabled = true;
+        var no = btn('Reject', function () { run(no, function () { return api.rejectDapp(q.id); }, function () { S.dreqOpen = null; ctx.close(); loadDreqs(); toast(q.type === 'connect' ? 'Rejected' : 'Rejected. Nothing was signed.'); }); }, ''); no.setAttribute('data-tw', 'dreq-no');
+        var yes = btn(q.type === 'connect' ? 'Allow' : q.type === 'tx' && (!q.sol || q.send) ? 'Confirm' : 'Sign', null, 'is-main'); yes.setAttribute('data-tw', 'dreq-yes'); yes.disabled = true;
         var rv = null;
         function full(a) { return h('span', { class: 'tw-mono tw-wrap', text: a }); }
         function load() {
@@ -1594,7 +1596,7 @@
         }
         function draw(r) {
           var tk = r.token ? (r.token.symbol || short(r.token.address)) : '', rows = [], head = { message: r.signIn ? 'Sign in with your address' : 'Sign a message', typed: r.permits && r.permits.length ? 'Give access to your tokens' : 'Sign data', send: 'Send ' + amt(r.value) + ' ' + r.symbol,
-            transfer: 'Send ' + r.amount + ' ' + tk, transferFrom: 'Move ' + r.amount + ' ' + tk, approve: 'Give access to your ' + (tk || 'tokens'), approveAll: r.on ? 'Give access to a whole collection' : 'Remove access to a collection', call: 'Contract call' }[r.kind];
+            transfer: 'Send ' + r.amount + ' ' + tk, transferFrom: 'Move ' + r.amount + ' ' + tk, approve: 'Give access to your ' + (tk || 'tokens'), approveAll: r.on ? 'Give access to a whole collection' : 'Remove access to a collection', call: 'Contract call', solana: r.send ? 'Solana transaction' : 'Sign a Solana transaction', solconnect: 'Show your Solana address' }[r.kind];
           if (r.kind === 'approve' && r.amount === '0') head = 'Remove access to your ' + tk;
           (r.permits || []).forEach(function (p) { rows.push(['Token', h('span', {}, [(p.amount == null ? 'amount not shown' : p.amount) + ' ' + (p.symbol || ''), p.token ? full(' ' + p.token) : null])]); });
           if (r.kind === 'approve') rows.push(['Amount', r.amount === 'unlimited' ? 'Unlimited' : r.amount + ' ' + tk, 'dreq-amount']);
@@ -1612,9 +1614,11 @@
           if (r.token) rows.push(['Token contract', full(r.token.address)]);
           if (r.contract && (!r.token || r.contract.toLowerCase() !== r.token.address.toLowerCase())) rows.push(['Contract', full(r.contract)]);
           if (r.app) rows.push(['App says it is', r.app]);
-          rows.push(['Account', r.account + ' · ' + short(r.address)]); rows.push(['Network', r.chainName]);
-          if (r.fee != null) rows.push(['Network fee', feeCoinUsd(r.chain, r.symbol, Number(r.fee), true), 'dreq-fee']);
+          if ((r.programs || []).length) rows.push(['Programs', h('span', {}, r.programs.map(function (p) { return h('span', { class: 'tw-dq-mv' }, p.name ? p.name : full(p.address)); })), 'dreq-programs']);
+          rows.push(['Account', r.kind === 'solconnect' ? h('span', {}, [r.account + ' ', full(r.address)]) : r.account + ' · ' + short(r.address)]); rows.push(['Network', r.chainName]);
+          if (r.fee != null) rows.push(['Network fee', r.feeByOther ? 'Paid by another account' : feeCoinUsd(r.chain, r.symbol, Number(r.fee), true), 'dreq-fee']);
           rc(box, h('h4', { class: 'tw-dq-h', 'data-tw': 'dreq-head', text: head }), cfRows(rows),
+            r.kind === 'solconnect' ? h('ul', { class: 'tw-dq-can' }, [h('li', { text: 'The site sees this address and its balance.' }), h('li', { text: 'It can ask you to sign or pay on Solana. You confirm each time here.' }), h('li', { text: 'Anyone who sees both addresses can tell they belong to one person.' })]) : null,
             r.text != null ? h('pre', { class: 'tw-dq-text', tabindex: '0', 'data-tw': 'dreq-text', text: r.text }) : null,
             r.data ? h('details', { class: 'tw-dq-data' }, [h('summary', { text: 'Raw data' }), h('pre', { class: 'tw-dq-text', text: r.data })]) : null,
             (r.warnings || []).length ? h('div', { class: 'tw-dq-warn' + (r.danger ? ' is-bad' : ''), 'data-tw': 'dreq-warn', role: 'note' }, r.warnings.map(function (w) { return h('p', { text: w }); })) : null,
@@ -1623,7 +1627,7 @@
         yes.addEventListener('click', function () {
           if (!rv) return; var id = rv;
           run(yes, function () { return api.approveDapp(q.id, id); }, function (r) {
-            if (r && (r.ok || r.code === 'UNCERTAIN')) { S.dreqOpen = null; ctx.close(); loadDreqs(); toast(r.ok ? (q.type === 'tx' ? 'Sent. See Activity.' : 'Signed') : plainErr(r), r.ok ? 2200 : 5000); return; }
+            if (r && (r.ok || r.code === 'UNCERTAIN')) { S.dreqOpen = null; ctx.close(); loadDreqs(); toast(r.ok ? (q.type === 'connect' ? 'Allowed' : q.type === 'tx' && (!q.sol || q.send) ? 'Sent. See Activity.' : 'Signed') : plainErr(r), r.ok ? 2200 : 5000); return; }
             msg.replaceChildren(h('div', { class: 'tw-err', text: plainErr(r) })); rv = null; load();
           });
         });
@@ -2961,13 +2965,19 @@
       function drawExtras() {
         var c = chainObj(st.chain), nx = !!(c && c.nonEvm);
         memoBox.hidden = !(c && c.memo);
-        to.placeholder = nx ? c.name + ' address (' + (c.addressHint || '') + ')' : '0x… recipient address';
+        to.placeholder = nx ? c.name + ' address (' + (c.addressHint || '') + ')' : REALMODE ? '0x… address or name.eth' : '0x… recipient address';
         if (scanB) scanB.hidden = nx;
         drawLevels();
       }
       function addrState() {
         var s = to.value.trim(), w = curWallet(), c = chainObj(st.chain);
         if (!s) return { ok: false, msg: '' };
+        if (REALMODE && ETH_NAME.test(s) && c && !c.nonEvm) {
+          if (!st.ac || st.ac.s !== s || st.ac.chain !== st.chain) return { ok: false, wait: true, msg: 'Looking up ' + s + '…' };
+          var nr = st.ac.r || {}; if (!nr.ok) return { ok: false, bad: true, msg: nr.error || 'No answer for this name.' };
+          if (w && nr.address.toLowerCase() === w.address.toLowerCase()) return { ok: false, bad: true, msg: 'This is your own account. Pick another address.' };
+          return { ok: true, warn: !!nr.warn, msg: nr.name + ' is ' + nr.address + '. ' + (nr.warn || 'Check it before sending.') };
+        }
         if (c && c.nonEvm) {                                                    // non-EVM: the engine does the check (checksum, wrong network)
           if (!st.ac || st.ac.s !== s || st.ac.chain !== st.chain) return { ok: false, wait: true, msg: 'Checking the address…' };
           var r = st.ac.r || {};
@@ -2989,10 +2999,12 @@
       function showAddr() { var a = addrState(); toHint.textContent = a.msg; toHint.className = 'tw-hint' + (a.bad ? ' is-bad' : a.ok && !a.warn ? ' is-ok' : ''); to.classList.toggle('is-bad', !!a.bad); to.setAttribute('aria-invalid', a.bad ? 'true' : 'false'); return a; }
       function checkAddr() {
         var c = chainObj(st.chain), s = to.value.trim();
-        if (!c || !c.nonEvm || !s || typeof api.checkAddress !== 'function') return;
-        if (st.ac && st.ac.s === s && st.ac.chain === st.chain) return;
-        var k = ++st.acSeq, ch = st.chain;
-        Promise.resolve(api.checkAddress(ch, s)).then(function (r) { if (dead || k !== st.acSeq) return; st.ac = { s: s, chain: ch, r: r || {} }; showAddr(); requote(); }, function () { /* */ });
+        var nm = REALMODE && ETH_NAME.test(s), k = ++st.acSeq, ch = st.chain;
+        if (!c || !(c.nonEvm || nm) || !s || typeof api.checkAddress !== 'function') return;
+        if (st.ac && st.ac.s === s && st.ac.chain === st.chain && (st.ac.r.ok || !nm)) return;
+        function set(r) { if (dead || k !== st.acSeq) return; st.ac = { s: s, chain: ch, r: r || {} }; showAddr(); requote(); }
+        if (!nm) { Promise.resolve(api.checkAddress(ch, s)).then(set, function () { /* */ }); return; }
+        later(function () { if (k === st.acSeq && !dead) Promise.resolve(api.checkAddress(ch, s)).then(set, function () { set({ ok: false, error: 'No answer for this name. Try again.' }); }); }, 350);
       }
       to.addEventListener('input', function () { showAddr(); checkAddr(); requote(); });
       A.inp.addEventListener('input', requote);
@@ -3021,14 +3033,14 @@
         if (!a.ok) { review.disabled = true; review.textContent = a.wait ? 'Checking…' : a.bad ? 'Fix the address' : 'Enter an address'; return; }
         if (!(n > 0)) { review.disabled = true; review.textContent = 'Enter an amount'; return; }
         review.disabled = true; review.textContent = 'Checking…'; var seq = st.seq;
-        var arg = { chain: st.chain, asset: st.asset, to: c && c.nonEvm && st.ac && st.ac.r && st.ac.r.address ? st.ac.r.address : to.value.trim(), amount: n };
+        var arg = { chain: st.chain, asset: st.asset, to: c && (c.nonEvm || ETH_NAME.test(to.value.trim())) && st.ac && st.ac.r && st.ac.r.address ? st.ac.r.address : to.value.trim(), amount: n }, ens = c && !c.nonEvm && ETH_NAME.test(to.value.trim()) && st.ac && st.ac.r ? st.ac.r.name : null;
         if (c && c.feeLevels) arg.feeLevel = st.level;
         var mm = memoArg(); if (mm) arg.memo = mm;
         st.t = later(function () {
           api.transferQuote(arg).then(function (q) {
             if (seq !== st.seq || dead) return;
             if (!q || q.ok === false) { msgs(mBox, { errors: [plainErr(q)] }); review.textContent = 'Cannot send yet'; return; }
-            st.q = q; fee.textContent = feeText(q);
+            if (ens) q.ens = ens; st.q = q; fee.textContent = feeText(q);
             var vu = q.valueUsd || (priceOf(q.chain, q.asset) * q.amount); A.showAlt(vu || null);
             notesBox.replaceChildren.apply(notesBox, noteEls(q.notes)); if (q.fee && q.fee.rates) drawLevels();
             msgs(mBox, q); review.disabled = q.errors.length > 0; review.textContent = q.errors.length ? 'Cannot send yet' : 'Review send';
@@ -3049,7 +3061,7 @@
             : same ? (nx ? '≈ ' : '≤ ') + amt(q.amount + (nx && f.maxNative > f.gasNative ? f.maxNative : f.gasNative)) + ' ' + q.asset + (vu + feeU > 0 ? ' ≈ ' + usdP(vu + feeU) : '')
             : amt(q.amount) + ' ' + q.asset + (f.gasNative > 0 ? ' + fee' : '') + (vu > 0 && (feeU > 0 || !(f.gasNative > 0)) ? ' ≈ ' + usdP(vu + feeU) : '');
           if (REALMODE && !nx && f.gasNative > 0 && feeU > 0) feeDd += ' ≈ ' + usdP(feeU);
-          add(out, [cfPair(cfTok('You send', q.asset, q.chain, q.amount, vu, 'cf-pay'), cfTo(own ? own.name + ' · your account' : ct ? ct.name : '', q.to, nx)),
+          add(out, [cfPair(cfTok('You send', q.asset, q.chain, q.amount, vu, 'cf-pay'), cfTo(own ? own.name + ' · your account' : ct ? ct.name : q.ens || '', q.to, nx)),
             cfNet(q.chain),
             cfRows([nx && q.from ? ['From', short(q.from), null, 'tw-mono'] : null,
               ['Network', chainName(q.chain), 'confirm-net'],
@@ -3060,7 +3072,7 @@
             nx ? h('div', { class: 'tw-notes', 'data-tw': 'confirm-notes' }, noteEls(q.notes)) : null,
             q.warnings && q.warnings.length ? h('div', { class: 'tw-notes' }, q.warnings.map(function (x) { return h('div', { class: 'tw-warn', role: 'status', text: x }); })) : null,
             firstSendWarn(q.chain),
-            own ? null : h('div', { class: 'tw-warn', text: ct ? 'Saved contact “' + ct.name + '”, not one of your accounts. Sends cannot be undone.' : 'This address is not one of your accounts. Sends cannot be undone.' }), h('div', { class: 'tw-gap' }), msg,
+            own ? null : h('div', { class: 'tw-warn', text: ct ? 'Saved contact “' + ct.name + '”, not one of your accounts. Sends cannot be undone.' : q.ens ? q.ens + ' points to this address now. Its owner can change it at any time. Sends cannot be undone.' : 'This address is not one of your accounts. Sends cannot be undone.' }), h('div', { class: 'tw-gap' }), msg,
             holdConfirm('Hold to send', 'Sending…', 'Send now', function () {
               return api.transferExecute(q.id).then(function (r) {
                 if (r && r.ok) {

@@ -25,6 +25,10 @@ import { wordlist as bip39en } from '@scure/bip39/wordlists/english';
 import { seal, open, checkPassword, subKey, sealWith, openWith } from './vault.js';
 import { CHAINS, ALL_CHAINS, LIVE_CHAINS, NONEVM, TOKENS, DEX, chainById, anyChainById, nonEvmById, tokenOf, findToken, cleanText, ADDR_RE, agentChainOk } from './chains.js';
 import { mnemonicToSeedSync } from '@scure/bip39';
+import { normalize as ensNormalize, toCoinType } from 'viem/ens';
+import { cleanSolTx, cleanSolMsg, readSolMsg, reviewSolTx, signSolTx } from './solsite.js';
+import { ed25519 } from '@noble/curves/ed25519';
+import { base58, base64 } from '@scure/base';
 import { makeAdapters, keysFor, addressFor, checkAddress as nxCheck, guessFamily as addrFamily } from './nonevm/adapters.js';
 import { PATHS as NX_PATHS } from './nonevm/derive.js';
 import { toUnits, fromUnits } from './nonevm/bytes.js';
@@ -387,7 +391,7 @@ export function createEngine(opts = {}) {
   const localMinutes = opts.localMinutes || (t => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); });   // working hours: owner's local time
   const clients = {}, failovers = {};
   const failoverOf = c => failovers[c.id] || (failovers[c.id] = makeFailover(c, { fetch: opts.fetch, now, onSwitch: (id, i) => emit('rpc', { chain: id, active: i }) }));
-  const rpcFor = opts.rpc || (c => clients[c.id] || (clients[c.id] = createPublicClient({ transport: failoverOf(c).transport })));
+  const rpcFor = opts.rpc || (c => clients[c.id] || (clients[c.id] = createPublicClient({ ccipRead: false, transport: failoverOf(c).transport })));
   // non-EVM adapters (real nodes). Tests with a fake EVM network (opts.rpc) do not reach real non-EVM nodes unless opts.nonevm is given.
   const NX = opts.nonevm || (opts.rpc ? {} : makeAdapters(NONEVM, id => TOKENS[id], { fetch: opts.fetch, now }));
   const nxBal = {};
@@ -1386,8 +1390,9 @@ export function createEngine(opts = {}) {
     // address for a network (Send: live hint): { ok, address, warn? } or { ok:false, error }. EVM: 0x format and EIP-55.
     async checkAddress(chain, s) {
       await ready; const t = String(s == null ? '' : s).trim();
-      if (nonEvmById(chain)) return nxCheck(chain, t);
+      if (nonEvmById(chain)) return isEnsName(t) ? { ok: false, error: 'Names ending in .eth work on EVM networks. On ' + nonEvmById(chain).name + ', paste the address.' } : nxCheck(chain, t);
       if (!anyChainById(chain)) return { ok: false, error: 'Unknown network.' };
+      if (isEnsName(t)) return resolveName(t, chain);
       if (ADDR_RE.test(t)) return /[a-f]/.test(t.slice(2)) && /[A-F]/.test(t.slice(2)) && !isAddress(t, { strict: true }) ? { ok: false, error: 'Address checksum does not match (EIP-55). Check every character, or paste it again.' } : { ok: true, address: getAddress(t) };
       const fam = t ? addrFamily(t) : null;
       return { ok: false, error: fam && fam !== 'EVM (0x…)' ? 'This is ' + (fam.startsWith('E') ? 'an ' : 'a ') + fam + ' address, not an EVM one. On ' + anyChainById(chain).name + ', send to a 0x address: sending across networks loses the coins.' : '' };
@@ -1751,7 +1756,7 @@ export function createEngine(opts = {}) {
     // ---------- web3 sites ("Connect wallet", window.ethereum / EIP-6963) ----------
     // Only a site the owner connected in the wallet has a provider at all. It sees one address and one network, reads the chain
     // and may ASK for a signature or a transaction: each one waits for the owner in the panel. Agents and their rails are separate.
-    async listDapps() { await ready; return S.dapps.map(d => { const w = wallet(d.walletId); return { origin: d.origin, walletId: d.walletId, account: w ? w.name : '', address: w ? w.address : null, chain: d.chain, at: d.at }; }); },
+    async listDapps() { await ready; return S.dapps.map(d => { const w = wallet(d.walletId); return { origin: d.origin, walletId: d.walletId, account: w ? w.name : '', address: w ? w.address : null, chain: d.chain, at: d.at, sol: d.sol ? nxAddr(w, 'solana') : null }; }); },
     async allowDapp(origin, o) {
       const l = await needUnlocked(); if (l) return l;
       const or = okOrigin(origin); if (!or) return err('BAD_ORIGIN', 'Only https sites and localhost can connect.');
@@ -1769,6 +1774,16 @@ export function createEngine(opts = {}) {
       const l = await needUnlocked(); if (l) return l; pruneDappReqs();
       const q = dreqs.get(id); if (!q) return err('NOT_PENDING', 'The site no longer waits for this request.');
       const w = wallet(q.walletId), c = chainById(q.chain), out = { ok: true, reviewId: uid('rv'), ...dreqView(q), warnings: [], errors: [] };
+      if (q.sol) {
+        if (q.type === 'connect') Object.assign(out, { kind: 'solconnect' });
+        else if (q.type === 'message') Object.assign(out, readSolMsg(q.msg, q.origin, q.from));
+        else {
+          try { Object.assign(out, await reviewSolTx(q.tx, q.from, q.send, NX.solana.rest.rpc, m => TOKENS.solana.find(x => x.address === m) || null, formatUnits), { symbol: 'SOL', value: '0' }); }
+          catch (e) { return err('RPC', 'Solana did not answer. Nothing was signed.'); }
+        }
+        if (dreqs.get(id) !== q) return err('NOT_PENDING', 'The site no longer waits for this request.');
+        q.review = { id: out.reviewId, at: now(), bad: out.errors[0] }; return out;
+      }
       if (q.type === 'message') Object.assign(out, readMessage(q.msg, q.origin, w.address));
       else if (q.type === 'typed') {
         const t = readTyped(q.typed); Object.assign(out, t, { permits: [] });
@@ -1807,6 +1822,7 @@ export function createEngine(opts = {}) {
         if (rv.bad) return err('BAD_ARG', rv.bad);
         if (q.type === 'tx' && now() - rv.at > DAPP_REVIEW_TTL) return err('QUOTE_EXPIRED', 'The network fee is out of date. Look at the request once more.');
         const w = wallet(q.walletId), c = chainById(q.chain), site = hostName(q.origin);
+        if (q.sol) return approveSol(q, w, site);
         let acc; try { acc = await signerOf(w); } catch (e) { return err('BAD_VAULT', e.message); } if (!acc) return watchErr(w);
         if (q.type !== 'tx') {
           const sig = q.type === 'message' ? await acc.signMessage({ message: { raw: q.msg.bytes } }) : await acc.signTypedData(q.typed);
@@ -1879,6 +1895,7 @@ export function createEngine(opts = {}) {
     async dappRequest(origin, m, params, tag) {
       await ready; const o = okOrigin(origin), d = o && dappOf(o); if (!d) return dErr(4100, 'This site is not connected to Tahr Wallet.');
       const w = wallet(d.walletId), c = chainById(d.chain); if (!w || !c) return dErr(4100, 'This site is not connected to Tahr Wallet.');
+      if (/^sol_/.test(m)) return solRequest(d, w, m, params, tag);
       const P = Array.isArray(params) ? params : [], hexId = '0x' + c.chainId.toString(16);
       if (m === 'eth_requestAccounts' || m === 'eth_accounts') return { result: [w.address] };
       if (m === 'eth_coinbase') return { result: w.address };
@@ -1903,9 +1920,7 @@ export function createEngine(opts = {}) {
       else if (m === 'eth_signTypedData_v4' || m === 'eth_signTypedData_v3') { const r = cleanTyped(P, w.address, c.chainId); if (r.error) return r; q = { type: 'typed', typed: r.typed }; }
       else if (m === 'eth_sendTransaction') { const r = cleanTx(P[0], w.address, c.chainId); if (r.error) return r; q = { type: 'tx', tx: r.tx }; }
       else return dErr(4200, 'Tahr Wallet does not support ' + cleanText(m, 60) + '.');
-      pruneDappReqs(); if (!rate('dapp:' + o)) return dErr(-32005, 'Too many requests. Wait a minute.');
-      if ([...dreqs.values()].filter(x => x.origin === o).length >= DAPP_PENDING_MAX) return dErr(-32002, 'Earlier requests still wait for the owner.');
-      return new Promise(res => { Object.assign(q, { id: uid('dq'), origin: o, walletId: w.id, chain: c.id, at: now(), tag, res }); dreqs.set(q.id, q); emit('dappreq', { id: q.id, origin: o, status: 'pending' }); });
+      return askOwner(q, o, w, c.id, tag);
     },
     dappGone(tag) { dropDappReqs(q => q.tag === tag, dErr(4001, 'The page was closed.')); },
     // ---------- strategies and orders: owner (panel) ----------
@@ -2009,12 +2024,79 @@ export function createEngine(opts = {}) {
   const dreqs = new Map(), dhits = new Map();
   const dappOf = o => S.dapps.find(d => d.origin === o) || null;
   const hostName = o => { try { return new URL(o).host; } catch (e) { return o; } };
-  const dreqView = q => { const w = wallet(q.walletId), c = chainById(q.chain); return { id: q.id, origin: q.origin, type: q.type, at: q.at, walletId: q.walletId, account: w ? w.name : '', address: w ? w.address : null, chain: q.chain, chainName: c ? c.name : q.chain, sending: !!q.sending }; };
+  const dreqView = q => { const w = wallet(q.walletId), c = anyChainById(q.chain); return { id: q.id, origin: q.origin, type: q.type, ...(q.sol ? { sol: true, send: !!q.send } : {}), at: q.at, walletId: q.walletId, account: w ? w.name : '', address: q.sol ? q.from : w ? w.address : null, chain: q.chain, chainName: c ? c.name : q.chain, sending: !!q.sending }; };
   function endDappReq(q, answer, status) { if (!dreqs.delete(q.id)) return; q.res(answer); emit('dappreq', { id: q.id, origin: q.origin, status }); }
   function dropDappReqs(f, answer) { for (const q of [...dreqs.values()]) if (f(q)) { if (q.sending) q.gone = true; else endDappReq(q, answer, 'gone'); } }
   function pruneDappReqs() { const t = now(); dropDappReqs(q => t - q.at > DAPP_REQ_TTL, dErr(4001, 'No answer in the wallet.')); }
-  function emitDapp(o) { const d = dappOf(o), w = d && wallet(d.walletId), c = d && chainById(d.chain); emit('dapp', { origin: o, accounts: w ? [w.address] : [], chainId: c ? '0x' + c.chainId.toString(16) : null }); }
+  function emitDapp(o) { const d = dappOf(o), w = d && wallet(d.walletId), c = d && chainById(d.chain); emit('dapp', { origin: o, accounts: w ? [w.address] : [], chainId: c ? '0x' + c.chainId.toString(16) : null, sol: d && d.sol ? solAcc(w) : null }); }
   async function dropDapp(o) { dropDappReqs(q => q.origin === o, dErr(4100, 'The site was disconnected in the wallet.')); S.dapps = S.dapps.filter(d => d.origin !== o); await save('dapps'); emitDapp(o); }
+  function askOwner(q, o, w, chain, tag) {
+    pruneDappReqs(); if (!rate('dapp:' + o)) return dErr(-32005, 'Too many requests. Wait a minute.');
+    if ([...dreqs.values()].filter(x => x.origin === o).length >= DAPP_PENDING_MAX) return dErr(-32002, 'Earlier requests still wait for the owner.');
+    return new Promise(res => { Object.assign(q, { id: uid('dq'), origin: o, walletId: w.id, chain, at: now(), tag, res }); dreqs.set(q.id, q); emit('dappreq', { id: q.id, origin: o, status: 'pending' }); });
+  }
+  // Solana on web3 sites (Wallet Standard, provider.js). The Solana address is a separate permission: a connected site gets it only after its own request is allowed.
+  function solAcc(w) { const a = w && nxAddr(w, 'solana'); return a ? { address: a, key: base64.encode(base58.decode(a)) } : null; }
+  async function solRequest(d, w, m, params, tag) {
+    const p = params && typeof params === 'object' && !Array.isArray(params) ? params : {}, me = solAcc(w);
+    if (m === 'sol_disconnect') { dropDappReqs(q => q.origin === d.origin && q.sol, dErr(4001, 'The site disconnected.')); if (d.sol) { delete d.sol; await save('dapps'); emitDapp(d.origin); } return { result: null }; }
+    if (m === 'sol_connect') {
+      if (d.sol && me) return { result: me }; if (p.silent) return { result: null };
+      if (!me || !NX.solana) return dErr(4100, w.name + ' has no Solana address. Pick another account for this site in Tahr Wallet.');
+      const had = [...dreqs.values()].some(q => q.origin === d.origin && q.sol && q.type === 'connect'); if (had) return dErr(-32002, 'This request already waits for the owner.');
+      return askOwner({ type: 'connect', sol: true, from: me.address }, d.origin, w, 'solana', tag);
+    }
+    if (!d.sol || !me) return dErr(4100, 'This site is not connected to the Solana account.');
+    if (p.address != null && p.address !== me.address) return dErr(4100, 'This account is not connected to the site.');
+    let q;
+    if (m === 'sol_signMessage') { const r = cleanSolMsg(p); if (r.error) return r; q = { type: 'message', msg: r }; }
+    else if (m === 'sol_signTransaction' || m === 'sol_sendTransaction') { const send = m === 'sol_sendTransaction', r = cleanSolTx(p, me.address, send); if (r.error) return r; q = { type: 'tx', tx: r, send }; }
+    else return dErr(4200, 'Tahr Wallet does not support ' + cleanText(m, 60) + '.');
+    return askOwner({ ...q, sol: true, from: me.address }, d.origin, w, 'solana', tag);
+  }
+  async function approveSol(q, w, site) {
+    const d = dappOf(q.origin); if (!d || !w || nxAddr(w, 'solana') !== q.from) return err('NOT_PENDING', 'The site no longer waits for this request. Nothing was signed.');
+    if (q.type === 'connect') { d.sol = true; await save('dapps'); endDappReq(q, { result: solAcc(w) }, 'approved'); emitDapp(q.origin); await pushActivity({ kind: 'dapp', title: 'Solana address shown', detail: site + ' · ' + w.name, usd: 0, status: 'done', walletId: w.id }); return { ok: true }; }
+    if (!d.sol) return err('NOT_PENDING', 'The site no longer waits for this request. Nothing was signed.');
+    let keys; try { keys = await nxKeys(w, 'solana'); } catch (e) { return err(e.code || 'BAD_VAULT', e.message); }
+    if (q.type === 'message') {
+      const s = ed25519.sign(q.msg.bytes, keys.privateKey); endDappReq(q, { result: { signature: base64.encode(s) } }, 'approved');
+      await pushActivity({ kind: 'dapp', title: 'Signed a message', detail: site + ' on Solana', usd: 0, status: 'done', walletId: w.id }); return { ok: true };
+    }
+    const tx = signSolTx(q.tx, keys.privateKey); keys = null;
+    if (!q.send) { endDappReq(q, { result: { tx: tx.base64 } }, 'approved'); await pushActivity({ kind: 'dapp', title: 'Signed a transaction', detail: site + ' on Solana · the site sends it', usd: 0, status: 'done', walletId: w.id }); delete nxBal[w.id + ':solana']; return { ok: true }; }
+    q.sending = true; let unknown = false;
+    try { await NX.solana.submit(tx, 'processed'); }
+    catch (e) { if (!e || e.code !== 'UNCERTAIN') { q.sending = false; q.review = null; if (q.gone) endDappReq(q, dErr(4001, 'The page was closed.'), 'gone'); return nxErr(e); } unknown = true; }
+    endDappReq(q, { result: { signature: tx.first } }, 'approved');
+    const a = await pushActivity({ kind: 'dapp', title: (unknown ? 'Status unknown: ' : '') + 'Transaction on ' + site, detail: 'on Solana', usd: 0, status: unknown ? 'unknown' : 'pending', hash: tx.signature, chain: 'solana', walletId: w.id, fromAddr: q.from, feeSymbol: 'SOL' });
+    delete nxBal[w.id + ':solana'];
+    for (const s of [4000, 20000, 60000]) { const t = setTimeout(() => { nxStatus(a).catch(() => {}); }, s); if (t && t.unref) t.unref(); }
+    return unknown ? err('UNCERTAIN', UNCERTAIN_MSG, { hash: tx.signature }) : { ok: true, hash: tx.signature };
+  }
+  // ---------- .eth names: read from the ENS contract on Ethereum through the same nodes. The owner always sees the address too. ----------
+  const ENS = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee', names = new Map();
+  const isEnsName = s => /^\S+\.eth$/i.test(s) && s.length <= 255;
+  async function resolveName(raw, chain) {
+    const bad = error => ({ ok: false, error }); let name; try { name = ensNormalize(raw); } catch (e) { return bad('This name has characters that are not allowed. It may be a fake of another name.'); }
+    const key = name + '|' + chain, hit = names.get(key); if (hit && now() - hit.at < 60000) return hit.r;
+    const c = chainById(chain), pc = rpcFor(chainById('ethereum')), ask = coinType => pc.getEnsAddress({ name, universalResolverAddress: ENS, ...(coinType ? { coinType } : {}) });
+    let own = null, main = null;
+    try { [own, main] = await Promise.all([chain === 'ethereum' || c.testnet ? null : ask(BigInt(toCoinType(c.chainId))).catch(() => null), ask()]); }
+    catch (e) {
+      let out = false; for (let x = e, n = 0; x && n < 8; x = x.cause, n++) if (/OffchainLookup/.test(String(x.name) + String(x.message))) out = true;
+      return bad(out ? 'This name is kept outside Ethereum and Tahr cannot read it. Ask for the address.' : 'The network did not answer for this name. Try again or paste the address.');
+    }
+    const zero = a => !a || /^0x0{40}$/i.test(a); if (zero(own)) own = null; if (zero(main)) main = null;
+    if (!own && !main) return bad('No address is set for ' + name + '. Check the spelling.');
+    let warn = '';
+    if (!own && chain !== 'ethereum') {                                     // a contract account on Ethereum may not exist on another network: coins sent there would be lost
+      try { const code = await pc.getCode({ address: main }); if (code && code !== '0x' && !/^0xef0100/i.test(code)) return bad(name + ' points to a contract on Ethereum. On ' + c.name + ' that address may belong to nobody. Ask for the address on ' + c.name + '.'); }
+      catch (e) { return bad('The network did not answer for this name. Try again or paste the address.'); }
+    }
+    if (/[^\x00-\x7f]/.test(name)) warn = 'This name has unusual letters. Make sure it is not a fake of another name.';
+    const r = { ok: true, address: getAddress(own || main), name, ...(warn ? { warn } : {}) }; if (names.size > 200) names.clear(); names.set(key, { at: now(), r }); return r;
+  }
   function dappRate(o) { const t = now(), h = dhits.get(o); if (!h || t - h.t > 60000) { dhits.set(o, { t, n: 1 }); return true; } return ++h.n <= 600; }
   async function tokenMeta(c, address) {
     const k = findToken(c.id, address); if (k) return { symbol: k.symbol, decimals: k.decimals, known: true };

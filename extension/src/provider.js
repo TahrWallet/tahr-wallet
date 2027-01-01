@@ -1,4 +1,4 @@
-// Ethereum provider for web3 sites (EIP-1193, announced by EIP-6963). Runs in the page world, only on sites the owner connected.
+// Providers for web3 sites: Ethereum (EIP-1193, announced by EIP-6963) and Solana (Wallet Standard). Runs in the page world, only on sites the owner connected.
 // No keys and no decisions here: every request goes to the service worker, and each signature waits for the owner in the wallet.
 /* global __ICON__ */
 (function () {
@@ -13,7 +13,7 @@
   window.addEventListener('message', function (e) {
     if (e.source !== window || !e.data || e.data.ch !== CH || e.data.dir !== 'in') return;
     var d = e.data;
-    if (d.ev) { if (d.ev.chainId) setChain(d.ev.chainId); if (Array.isArray(d.ev.accounts)) setAccounts(d.ev.accounts); return; }
+    if (d.ev) { if (d.ev.chainId) setChain(d.ev.chainId); if (Array.isArray(d.ev.accounts)) setAccounts(d.ev.accounts); if (d.ev.sol !== undefined) solSet(d.ev.sol, true); return; }
     var p = pending.get(d.id); if (!p) return; pending.delete(d.id);
     var r = d.r || {}; if (r.error) { p.no(rpcError(r.error)); return; }
     if (p.m === 'eth_requestAccounts' || p.m === 'eth_accounts') setAccounts(r.result); else if (p.m === 'eth_chainId') setChain(r.result);
@@ -49,6 +49,31 @@
   window.addEventListener('eip6963:requestProvider', announce);
   // window.ethereum only when no other wallet took it; a wallet that loads later may still take it, both stay in the site's wallet list
   if (!window.ethereum) { try { window.ethereum = provider; window.dispatchEvent(new Event('ethereum#initialized')); } catch (e) { /* taken */ } }
+  // ---------- Solana: Wallet Standard. The site gets the address only from connect(), after the owner allowed it in the wallet. ----------
+  var SOL = ['solana:mainnet'], SF = ['solana:signAndSendTransaction', 'solana:signTransaction', 'solana:signMessage'], solOn = [], solAccs = [];
+  function b64(u) { var s = ''; u = u instanceof Uint8Array ? u : new Uint8Array(u); for (var i = 0; i < u.length; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return btoa(s); }
+  function un64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  function solSet(a, onlyIfOn) {
+    if (onlyIfOn && !solAccs.length) return; if ((a ? a.address : '') === (solAccs[0] ? solAccs[0].address : '')) return;
+    solAccs = Object.freeze(a ? [Object.freeze({ address: a.address, publicKey: un64(a.key), chains: SOL, features: SF })] : []);
+    solOn.slice().forEach(function (f) { try { f({ accounts: solAccs }); } catch (e) { setTimeout(function () { throw e; }); } });
+  }
+  // inputs are asked one after another: each one gets its own review in the wallet
+  function each(inputs, f) { return Array.prototype.reduce.call(inputs, function (p, x) { return p.then(function (out) { return f(x).then(function (r) { out.push(r); return out; }); }); }, Promise.resolve([])); }
+  function solTx(method, x) { return ask(method, { address: x.account && x.account.address, tx: b64(x.transaction), chain: x.chain }); }
+  var solFeatures = {
+    'standard:connect': { version: '1.0.0', connect: function (o) { return ask('sol_connect', { silent: !!(o && o.silent) }).then(function (a) { solSet(a); return { accounts: solAccs }; }); } },
+    'standard:disconnect': { version: '1.0.0', disconnect: function () { return ask('sol_disconnect').catch(function () { /* already off */ }).then(function () { solSet(null); }); } },
+    'standard:events': { version: '1.0.0', on: function (ev, f) { if (ev !== 'change' || typeof f !== 'function') return function () {}; solOn.push(f); return function () { solOn = solOn.filter(function (x) { return x !== f; }); }; } },
+    'solana:signAndSendTransaction': { version: '1.0.0', supportedTransactionVersions: ['legacy', 0], signAndSendTransaction: function () { return each(arguments, function (x) { return solTx('sol_sendTransaction', x).then(function (r) { return { signature: un64(r.signature) }; }); }); } },
+    'solana:signTransaction': { version: '1.0.0', supportedTransactionVersions: ['legacy', 0], signTransaction: function () { return each(arguments, function (x) { return solTx('sol_signTransaction', x).then(function (r) { return { signedTransaction: un64(r.tx) }; }); }); } },
+    'solana:signMessage': { version: '1.0.0', signMessage: function () { return each(arguments, function (x) { var m = new Uint8Array(x.message); return ask('sol_signMessage', { address: x.account && x.account.address, message: b64(m) }).then(function (r) { return { signedMessage: m, signature: un64(r.signature) }; }); }); } }
+  };
+  Object.keys(solFeatures).forEach(function (k) { Object.freeze(solFeatures[k]); });
+  var solWallet = Object.freeze({ version: '1.0.0', name: 'Tahr Wallet', icon: __ICON__, chains: Object.freeze(SOL), features: Object.freeze(solFeatures), get accounts() { return solAccs; } });
+  function solRegister(api) { api.register(solWallet); }
+  window.addEventListener('wallet-standard:app-ready', function (e) { try { solRegister(e.detail); } catch (x) { /* not a Wallet Standard app */ } });
+  try { window.dispatchEvent(new CustomEvent('wallet-standard:register-wallet', { detail: solRegister })); } catch (e) { /* */ }
   function sync() { ask('eth_chainId').then(function () { return ask('eth_accounts'); }).catch(function (e) { if (e.code === 4100) setAccounts([]); }); }
   announce(); sync();
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(); });

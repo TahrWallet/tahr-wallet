@@ -2,6 +2,14 @@
 
 Versions follow [semantic versioning](https://semver.org). The zip of each version is on the [Releases](https://github.com/TahrWallet/tahr-wallet/releases) page.
 
+## 0.7.0 (2027-01-01)
+
+### Added
+- Solana web3 sites through the [Wallet Standard](https://github.com/wallet-standard/wallet-standard): connect, sign a message, sign a transaction, sign and send. A connected site gets your Solana address only after you allow it in a separate request.
+- Before you confirm a Solana transaction the network runs it without sending, and the wallet shows what leaves your account and what comes. It warns when a transaction gives another address access to your tokens or takes over an account.
+- Bytes of a transaction sent for signing as a "message" are refused.
+- Send to `.eth` names on EVM networks. The full address is always shown next to the name. A name that points to a contract on Ethereum is refused on other networks, because that address may belong to nobody there.
+
 ## 0.6.1 (2026-12-29)
 
 ### Fixed

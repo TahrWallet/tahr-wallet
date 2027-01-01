@@ -1,4 +1,4 @@
-# Web3 sites: the Ethereum provider
+# Web3 sites: Ethereum and Solana
 
 Tahr works on ordinary web3 sites with a standard provider: [EIP-1193](https://eips.ethereum.org/EIPS/eip-1193), announced by [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) as `Tahr Wallet`, rdns `ink.tahr`. A site that lists wallets by EIP-6963 needs no extra code.
 
@@ -34,3 +34,19 @@ Events: `connect`, `accountsChanged`, `chainChanged`.
 A transaction that the network says would fail cannot be confirmed. A review is good for 60 seconds, and only what it showed is signed. A request ends when its page closes or after 10 minutes.
 
 Agent limits do not apply here: these are the owner's own actions, confirmed one by one.
+
+## Solana
+
+On the same connected sites the wallet registers as `Tahr Wallet` through the [Wallet Standard](https://github.com/wallet-standard/wallet-standard). There is no `window.solana`: a site that looks only for that object will not list Tahr.
+
+| Feature | Answer |
+|---|---|
+| `standard:connect` | Waits for the owner: the Solana address is a separate permission. With `silent: true` it returns no account until the owner has allowed it |
+| `standard:disconnect` | Takes the Solana permission back. The Ethereum side stays connected |
+| `standard:events` | `change` with the new accounts |
+| `solana:signMessage` | Waits for the owner. Bytes that are a transaction are refused |
+| `solana:signTransaction`, `solana:signAndSendTransaction` | Waits for the owner. Legacy and version 0 transactions, `solana:mainnet` only. Several inputs are asked one by one |
+
+The wallet runs each transaction with `simulateTransaction` and compares your accounts before and after: SOL and tokens that leave and arrive, new delegates, a changed token account owner, a changed close authority, and an account handed to a program. Accounts from address lookup tables are included. It is an estimate: the result can differ when the transaction lands. Staking changes are named but not explained. A transaction the network expects to fail cannot be sent from the wallet. If a site asks only for a signature, the wallet warns and leaves the decision to the owner.
+
+Accounts imported with a private key have no Solana address and cannot connect on Solana.

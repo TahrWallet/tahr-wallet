@@ -63,7 +63,7 @@ const ACCESS = { ok: true, networks: 17, errors: [], extra: [], items: [it('a', 
     const c = await br.newPage(), draw = async (html, w, h) => { await c.setViewportSize({ width: w, height: h }); await c.setContent(html, { waitUntil: 'networkidle' }); await c.evaluate(() => Promise.all([document.fonts.load('20px Ore'), document.fonts.load('500 40px Geist'), ...[...document.images].map(i => i.decode())])); if (!(await c.evaluate(() => document.fonts.check('20px Ore')))) throw new Error('font'); };
     await draw(strip(s), W * 5, H); await c.screenshot({ path: path.join(OUT, 'strip.png') }); for (let i = 0; i < 5; i++) await c.screenshot({ path: path.join(OUT, `screenshot-${i + 1}.png`), clip: { x: i * W, y: 0, width: W, height: H } });
     await draw(SMALL, 440, 280); await c.screenshot({ path: path.join(OUT, 'promo-small-440x280.png') }); await draw(MARQ(s), 1400, 560); await c.screenshot({ path: path.join(OUT, 'marquee-1400x560.png') });
-    await draw(HEAD + `body{width:128px;height:128px}img{left:16px;top:16px;width:96px;height:96px;image-rendering:pixelated}</style><img src="${data(path.join(BR, 'icon.svg'), 'image/svg+xml')}">`, 128, 128); await c.screenshot({ path: path.join(OUT, 'icon-128.png'), omitBackground: true });
+    // icon-128.png is not drawn here: it is the X avatar cut on its pixel grid (32 cells x 4 px)
     console.log('store ok');
   } finally { fs.rmSync(tmp, { force: true }); await br.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

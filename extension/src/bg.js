@@ -177,7 +177,7 @@ E.on('agent', d => { if (d && d.event === 'drawdown') note(NOTE.dd + d.id, { tit
 E.on('dappreq', async d => {
   if (!d) return; if (d.status !== 'pending') { clearNote(NOTE.dq + d.id); return; }
   if (ports.size) return; const x = await E.peekRequest('dapp', d.id); if (!x) return;
-  note(NOTE.dq + d.id, { title: new URL(x.origin).host + (x.type === 'tx' ? ' asks to confirm a transaction' : ' asks for a signature'), message: x.account + ' on ' + x.chainName, contextMessage: 'Open Tahr Wallet to read and decide · no answer = nothing is signed', requireInteraction: true });
+  note(NOTE.dq + d.id, { title: new URL(x.origin).host + (x.type === 'connect' ? ' asks for your Solana address' : x.type === 'tx' ? ' asks to confirm a transaction' : ' asks for a signature'), message: x.account + ' on ' + x.chainName, contextMessage: 'Open Tahr Wallet to read and decide · no answer = nothing is signed', requireInteraction: true });
 });
 // trading session: every executed step and every new refusal of a covered plan / order, start and end, is a system notification.
 // While the panel and the wallet are open, panel toasts are enough; wallet locked or no panel = notification.
@@ -289,7 +289,7 @@ const BG = { connectSite: a => connectSite(a[0]), connectDapp: a => connectDapp(
 // ---------- web3 sites: window.ethereum (provider.js) -> dapp-content.js -> here ----------
 // account / network changes go to the open tabs of that site; on disconnect the message goes out first, then the access is removed
 E.on('dapp', d => { syncing = syncing.then(async () => {
-  try { for (const t of await chrome.tabs.query({ url: d.origin + '/*' })) chrome.tabs.sendMessage(t.id, { tahrDapp: { accounts: d.accounts, chainId: d.chainId } }, { frameId: 0 }).catch(() => {}); } catch (e) { /* no open tab */ }
+  try { for (const t of await chrome.tabs.query({ url: d.origin + '/*' })) chrome.tabs.sendMessage(t.id, { tahrDapp: { accounts: d.accounts, chainId: d.chainId, sol: d.sol || null } }, { frameId: 0 }).catch(() => {}); } catch (e) { /* no open tab */ }
   if (!d.accounts.length) await doSync();
 }, doSync); });
 // Chrome stops an idle worker after 30 s; while a page waits for the owner's answer it is kept awake (the engine drops a request after 10 min)
